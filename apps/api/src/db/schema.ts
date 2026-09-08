@@ -307,6 +307,36 @@ export const reprocessingRuns = pgTable(
 );
 export type ReprocessingRunRow = typeof reprocessingRuns.$inferSelect;
 
+// F-03 (ADR-0020): Abrechnungsperiode mit Freigabekette; eingefrorene
+// Perioden sind unveraenderlich (DB-Trigger, Migration 0029).
+export const payrollPeriods = pgTable(
+  'payroll_periods',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    /** Kalendermonat 'YYYY-MM'. */
+    period: varchar('period', { length: 7 }).notNull(),
+    status: varchar('status', { length: 32 })
+      .$type<'open' | 'employee_approved' | 'manager_approved' | 'frozen'>()
+      .notNull()
+      .default('open'),
+    employeeApprovedAt: timestamp('employee_approved_at', { withTimezone: true }),
+    employeeApprovedBy: varchar('employee_approved_by', { length: 128 }),
+    managerApprovedAt: timestamp('manager_approved_at', { withTimezone: true }),
+    managerApprovedBy: varchar('manager_approved_by', { length: 128 }),
+    frozenAt: timestamp('frozen_at', { withTimezone: true }),
+    frozenBy: varchar('frozen_by', { length: 128 }),
+    /** E-09: dokumentierte Entscheidung bei Freeze trotz offener Antraege. */
+    openItemsDecision: text('open_items_decision'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('payroll_periods_tenant_idx').on(t.tenantId, t.period),
+    uniqueIndex('payroll_periods_tenant_period_uq').on(t.tenantId, t.period),
+  ],
+);
+export type PayrollPeriodRow = typeof payrollPeriods.$inferSelect;
+
 // C-11: Persistiertes Lohnartenmapping (Kategorie -> Abrechnungsschluessel;
 // Aenderung ohne Deployment wirksam). Keine DATEV-Feldlayouts (CLAUDE.md 9).
 export const payrollMappings = pgTable(

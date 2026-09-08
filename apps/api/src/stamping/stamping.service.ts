@@ -25,7 +25,7 @@ import {
 import type { StampLocation } from '@zeitvault/types';
 import { AuditClient } from '../audit/audit.client';
 import { TenantContextService } from '../common/tenant-context.service';
-import { type StampEventRow, stampEvents, workLocations } from '../db/schema';
+import { type StampEventRow, payrollPeriods, stampEvents, workLocations } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
 import { GeofenceService } from '../geofence/geofence.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -147,6 +147,39 @@ export class StampingService {
   }
 
   /**
+   * F-03 (ADR-0020): lehnt Stempel ab, deren LOKALER Abrechnungsmonat (in der
+   * Zeitzone des aufgeloesten Einsatzortes) eingefroren ist - als klarer 409
+   * VOR dem Insert; die UTC-genaue DB-Schranke (Migration 0029) bleibt der
+   * harte Rueckhalt. Der Korrekturweg (Anpassungsantrag) ist nicht betroffen.
+   */
+  private async assertPeriodOpen(
+    tenantId: string,
+    occurredAt: Date,
+    timeZone: string,
+  ): Promise<void> {
+    const month = localDateOf(occurredAt, timeZone).slice(0, 7);
+    const rows = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
+      return tx
+        .select({ id: payrollPeriods.id })
+        .from(payrollPeriods)
+        .where(
+          and(
+            eq(payrollPeriods.tenantId, tenantId),
+            eq(payrollPeriods.period, month),
+            eq(payrollPeriods.status, 'frozen'),
+          ),
+        );
+    });
+    if (rows.length > 0) {
+      throw new ConflictException(
+        `Periode ${month} ist eingefroren (F-03): Änderungen sind nur noch über den ` +
+          'Anpassungsantrag (dokumentierter Korrekturweg) möglich.',
+      );
+    }
+  }
+
+  /**
    * Bewertete Tagessicht: Abrechnungstag = lokaler Tag des Schichtbeginns
    * (ADR-0018) in der Zeitzone des aufgeloesten Einsatzortes (ADR-0016).
    * Referenz ist die Schicht, die den Zeitpunkt `ref` enthaelt; ausserhalb
@@ -229,6 +262,17 @@ export class StampingService {
       );
     }
 
+    // F-03 (ADR-0020): fachliche Freeze-Pruefung gegen den LOKALEN
+    // Abrechnungsmonat des aufgeloesten Einsatzortes; die harte DB-Schranke
+    // (UTC-Grenze) greift zusaetzlich (Migration 0029). Korrekturen laufen
+    // nicht ueber stamp(), der Korrekturweg bleibt offen.
+    const resolved = await this.workLocations.resolve(
+      input.employeeId,
+      isoDate(occurredAt),
+      input.workLocationId ?? null,
+    );
+    await this.assertPeriodOpen(ctx.tenantId, occurredAt, resolved.timeZone);
+
     // Standort-Pruefung (nur wenn je Mandant aktiviert; sonst 'not_required'
     // ohne Auswertung der Position, Kern-Invariante 5).
     const geo = await this.geofence.checkStampLocation(input.location);
@@ -308,11 +352,6 @@ export class StampingService {
       },
     });
 
-    const resolved = await this.workLocations.resolve(
-      input.employeeId,
-      isoDate(occurredAt),
-      input.workLocationId ?? null,
-    );
     const view = this.buildView(result.events, resolved.timeZone, occurredAt, now, packageFor);
     // B-13: Verstoesse erreichen die Fuehrungskraft PRAEVENTIV beim Erfassen -
     // nicht erst im Monatsbericht (der Mitarbeitende sieht sie in der Antwort).
@@ -541,6 +580,15 @@ export class StampingService {
     const times = input.items.map((it) => new Date(it.occurredAt).getTime());
     const from = new Date(Math.min(...times) - EVENT_WINDOW_MS);
     const to = new Date(Math.max(...times) + EVENT_WINDOW_MS);
+
+    // F-03: Offline nachgereichte Stempel in eine eingefrorene Periode werden
+    // abgewiesen (409) - Aufloesung nur ueber den Anpassungsantrag.
+    const syncTz = (
+      await this.workLocations.resolve(input.employeeId, isoDate(new Date(Math.min(...times))))
+    ).timeZone;
+    for (const at of new Set(input.items.map((it) => it.occurredAt))) {
+      await this.assertPeriodOpen(ctx.tenantId, new Date(at), syncTz);
+    }
 
     try {
       summary = await this.db.transaction(async (tx) => {
