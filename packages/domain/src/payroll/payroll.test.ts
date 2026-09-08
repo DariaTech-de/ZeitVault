@@ -38,8 +38,45 @@ describe('toPayrollCsv', () => {
     const { items } = mapToLineItems(aggregates, mapping);
     const csv = toPayrollCsv(items);
     expect(csv.split('\n')[0]).toBe(
-      'personnel_number,category,lohnart,kostenstelle,ausfallschluessel,value,unit,factor_percent',
+      'personnel_number,category,lohnart,kostenstelle,ausfallschluessel,value,unit,factor_percent,retro_period',
     );
     expect(csv).toContain('P-001,work_time,1000,KST-10,,9600,minutes');
+  });
+});
+
+// F-04 (ADR-0020): Retro-Differenzzeilen tragen die Ursprungsperiode und
+// laufen ueber eine EIGENE Differenz-Lohnart; ohne gepflegte
+// Differenz-Lohnart werden sie nicht still unter der normalen Lohnart
+// vermischt, sondern als offen gemeldet.
+describe('mapToLineItems: Retro-Differenzen (F-04)', () => {
+  const retroAggregate: PayrollAggregate = {
+    personnelNumber: 'P-001',
+    category: 'work_time',
+    value: 120,
+    unit: 'minutes',
+    retroPeriod: '2026-01',
+  };
+
+  it('nutzt die Differenz-Lohnart und fuehrt die Ursprungsperiode mit', () => {
+    const result = mapToLineItems([retroAggregate], {
+      work_time: { lohnart: '1000', retroLohnart: '1900' },
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      lohnart: '1900',
+      value: 120,
+      retroPeriod: '2026-01',
+    });
+    const csv = toPayrollCsv(result.items);
+    expect(csv.split('\n')[0]).toContain('retro_period');
+    expect(csv).toContain('P-001,work_time,1900,,,120,minutes,,2026-01');
+  });
+
+  it('ohne Differenz-Lohnart wird die Retro-Zeile als offen gemeldet, nie vermischt', () => {
+    const result = mapToLineItems([retroAggregate], {
+      work_time: { lohnart: '1000' },
+    });
+    expect(result.items).toHaveLength(0);
+    expect(result.unmapped).toEqual([{ category: 'work_time', value: 120, retroPeriod: '2026-01' }]);
   });
 });

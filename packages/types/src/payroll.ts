@@ -7,6 +7,8 @@ export const datevMappingEntrySchema = z.object({
   ausfallschluessel: z.string().max(32).optional(),
   /** Verguetungsfaktor in Prozent je Bewertungsart (C-09); weggelassen = 100. */
   factorPercent: z.number().int().min(0).optional(),
+  /** Differenz-Lohnart fuer Retro-Zeilen (F-04); ohne Pflege bleiben sie offen. */
+  retroLohnart: z.string().min(1).max(32).optional(),
 });
 export type DatevMappingEntry = z.infer<typeof datevMappingEntrySchema>;
 

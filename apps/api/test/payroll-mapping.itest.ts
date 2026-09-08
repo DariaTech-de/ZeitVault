@@ -92,7 +92,8 @@ describe('C-11: persistiertes Lohnartenmapping steuert den Export', () => {
     // C-09: eigener Verguetungsfaktor je Kategorie wird als Spalte mitgefuehrt
     // (die Minuten bleiben die ECHTEN Minuten - keine stille Skalierung).
     const line = second.content.split('\n').find((l) => l.includes('PM-1001'))!;
-    expect(line.split(',').at(-1)).toBe('60');
+    expect(line.split(',').at(-2)).toBe('60');
+    expect(line.split(',').at(-1)).toBe(''); // retro_period: leer im laufenden Monat (F-04)
 
     const list = await asTenant(() => mappings.list());
     expect(list).toHaveLength(1);

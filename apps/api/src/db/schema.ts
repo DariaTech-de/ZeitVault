@@ -350,6 +350,8 @@ export const payrollMappings = pgTable(
     ausfallschluessel: varchar('ausfallschluessel', { length: 32 }),
     /** Verguetungsfaktor in Prozent je Bewertungsart (C-09); NULL = 100. */
     factorPercent: integer('factor_percent'),
+    /** F-04: Differenz-Lohnart fuer Retro-Zeilen (Migration 0031). */
+    retroLohnart: varchar('retro_lohnart', { length: 32 }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

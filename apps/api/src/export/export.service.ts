@@ -5,6 +5,7 @@ import {
   type PayrollAggregate,
   type PayrollCategory,
   type StampEvent,
+  addIsoDays,
   buildAccountingDays,
   countWorkingDays,
   mapToLineItems,
@@ -26,6 +27,7 @@ import {
   stampEvents,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
+import { periodEndExclusive, periodStart } from '../period/period.service';
 import { PayrollMappingService } from './payroll-mapping.service';
 import { RuleResolutionService } from '../rules/rule-resolution.service';
 import { closeOverCorrections, stampCorrectorFetcher } from '../stamping/event-window';
@@ -199,9 +201,6 @@ export class ExportService {
     const ctx = this.tenantContext.require();
     const mapping = await this.payrollMappings.getMapping();
     const { aggregates, frozen } = await this.aggregatePayroll(from, to);
-    const { items, unmapped } = mapToLineItems(aggregates, mapping);
-    const content = toPayrollCsv(items);
-    const sum = checksum(content);
     // F-05: Liegt der Zeitraum vollstaendig in EINER eingefrorenen Periode,
     // dokumentiert data_cutoff die angewandte created_at-Kappung.
     const singleMonth = from.slice(0, 7) === to.slice(0, 7) ? from.slice(0, 7) : null;
@@ -209,6 +208,15 @@ export class ExportService {
       (singleMonth &&
         frozen.find((p) => p.period === singleMonth && p.status === 'frozen')?.frozenAt) ||
       null;
+    // F-04 (ADR-0020): Retro-Differenzen frueherer eingefrorener Perioden -
+    // nur fuer Ein-Monats-Laeufe (der normale Abrechnungslauf); Zielstand ist
+    // die Kappung dieses Monats (frozen_at) bzw. der Lauf-Zeitpunkt.
+    const retro = singleMonth
+      ? await this.retroAggregates(singleMonth, frozen, dataCutoff ?? new Date())
+      : [];
+    const { items, unmapped } = mapToLineItems([...aggregates, ...retro], mapping);
+    const content = toPayrollCsv(items);
+    const sum = checksum(content);
 
     const job = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
@@ -416,6 +424,112 @@ export class ExportService {
         : a.personnelNumber.localeCompare(b.personnelNumber),
     );
     return { aggregates, frozen };
+  }
+
+  /**
+   * F-04 (ADR-0020): Differenz je zuvor eingefrorener Periode P =
+   * Aggregat(P, created_at <= cutoff(M)) - Aggregat(P, created_at <= prevCutoff),
+   * prevCutoff = frozen_at der juengsten eingefrorenen Periode strikt zwischen
+   * P und M (sonst frozen_at von P). Zustandslos: eine Differenz erscheint im
+   * ersten danach abgeschlossenen (bzw. laufenden) Monat und ist mit dessen
+   * Freeze abgesiegelt - der Ursprungsmonat bleibt unangetastet.
+   */
+  private async retroAggregates(
+    month: string,
+    periods: readonly PayrollPeriodRow[],
+    cutoffM: Date,
+  ): Promise<PayrollAggregate[]> {
+    const frozenBefore = periods
+      .filter((p): p is PayrollPeriodRow & { frozenAt: Date } =>
+        Boolean(p.status === 'frozen' && p.frozenAt && p.period < month),
+      )
+      .sort((a, b) => a.period.localeCompare(b.period));
+
+    const result: PayrollAggregate[] = [];
+    for (const p of frozenBefore) {
+      const between = frozenBefore.filter((x) => x.period > p.period);
+      const prevCutoff = between.reduce(
+        (max, x) => (x.frozenAt.getTime() > max.getTime() ? x.frozenAt : max),
+        p.frozenAt,
+      );
+      if (cutoffM.getTime() <= prevCutoff.getTime()) continue;
+      if (!(await this.hasChangesInWindow(p.period, prevCutoff, cutoffM))) continue;
+
+      const pFrom = periodStart(p.period);
+      const pTo = addIsoDays(periodEndExclusive(p.period), -1);
+      const target = (await this.aggregatePayroll(pFrom, pTo, cutoffM)).aggregates;
+      const base = (await this.aggregatePayroll(pFrom, pTo, prevCutoff)).aggregates;
+
+      const deltas = new Map<string, PayrollAggregate>();
+      for (const a of target) {
+        deltas.set(`${a.personnelNumber}|${a.category}|${a.unit}`, {
+          ...a,
+          retroPeriod: p.period,
+        });
+      }
+      for (const b of base) {
+        const key = `${b.personnelNumber}|${b.category}|${b.unit}`;
+        const existing = deltas.get(key);
+        if (existing) {
+          existing.value -= b.value;
+        } else {
+          deltas.set(key, { ...b, value: -b.value, retroPeriod: p.period });
+        }
+      }
+      for (const delta of deltas.values()) {
+        if (delta.value !== 0) result.push(delta);
+      }
+    }
+    return result.sort((a, b) =>
+      a.personnelNumber === b.personnelNumber
+        ? a.category.localeCompare(b.category)
+        : a.personnelNumber.localeCompare(b.personnelNumber),
+    );
+  }
+
+  /** Gab es im Kappungsfenster (prevCutoff, cutoffM] Aenderungen an der Periode? */
+  private async hasChangesInWindow(
+    period: string,
+    prevCutoff: Date,
+    cutoffM: Date,
+  ): Promise<boolean> {
+    const ctx = this.tenantContext.require();
+    const from = periodStart(period);
+    const endExclusive = periodEndExclusive(period);
+    const start = new Date(`${from}T00:00:00.000Z`);
+    const end = new Date(`${endExclusive}T00:00:00.000Z`);
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const changedStamps = await tx
+        .select({ id: stampEvents.id })
+        .from(stampEvents)
+        .where(
+          and(
+            eq(stampEvents.tenantId, ctx.tenantId),
+            gte(stampEvents.occurredAt, start),
+            lt(stampEvents.occurredAt, end),
+            sql`${stampEvents.createdAt} > ${prevCutoff}`,
+            sql`${stampEvents.createdAt} <= ${cutoffM}`,
+          ),
+        )
+        .limit(1);
+      if (changedStamps.length > 0) return true;
+      const changedAbsences = await tx
+        .select({ id: absenceRequests.id })
+        .from(absenceRequests)
+        .where(
+          and(
+            eq(absenceRequests.tenantId, ctx.tenantId),
+            eq(absenceRequests.status, 'approved'),
+            lt(absenceRequests.fromDate, endExclusive),
+            gte(absenceRequests.toDate, from),
+            sql`coalesce(${absenceRequests.decidedAt}, ${absenceRequests.createdAt}) > ${prevCutoff}`,
+            sql`coalesce(${absenceRequests.decidedAt}, ${absenceRequests.createdAt}) <= ${cutoffM}`,
+          ),
+        )
+        .limit(1);
+      return changedAbsences.length > 0;
+    });
   }
 
   /** Ein protokollierter Export inkl. aufbewahrtem Inhalt (F-05). */

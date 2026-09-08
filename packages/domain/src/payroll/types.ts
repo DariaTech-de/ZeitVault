@@ -45,6 +45,12 @@ export interface DatevMappingEntry {
    * bleiben die ECHTEN Minuten (keine stille Skalierung der Zeitdaten).
    */
   factorPercent?: number;
+  /**
+   * Differenz-Lohnart fuer Retro-Zeilen (F-04, ADR-0020): Korrekturen nach
+   * dem Freeze erscheinen im Folgemonat unter DIESER Lohnart. Ohne Pflege
+   * werden Retro-Zeilen als offen gemeldet, nie still vermischt.
+   */
+  retroLohnart?: string;
 }
 
 /** Mapping-Tabelle: interne Kategorie -> Abrechnungsschlüssel. */
@@ -56,6 +62,11 @@ export interface PayrollAggregate {
   category: PayrollCategory;
   value: number;
   unit: 'minutes' | 'days';
+  /**
+   * F-04: Ursprungsperiode (YYYY-MM) einer Retro-Differenz; gesetzt nur bei
+   * Differenzwerten aus einem bereits eingefrorenen Monat.
+   */
+  retroPeriod?: string;
 }
 
 /** Generische, abrechnungsfertige Zeile (neutral, NICHT DATEV-Datensatzformat). */
@@ -69,4 +80,6 @@ export interface PayrollLineItem {
   unit: 'minutes' | 'days';
   /** Verguetungsfaktor in Prozent (C-09); null = 100. */
   factorPercent: number | null;
+  /** F-04: Ursprungsperiode einer Retro-Differenzzeile; null = laufender Monat. */
+  retroPeriod: string | null;
 }

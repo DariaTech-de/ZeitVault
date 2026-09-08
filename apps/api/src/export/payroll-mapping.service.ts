@@ -55,6 +55,7 @@ export class PayrollMappingService {
         kostenstelle: input.kostenstelle ?? null,
         ausfallschluessel: input.ausfallschluessel ?? null,
         factorPercent: input.factorPercent ?? null,
+        retroLohnart: input.retroLohnart ?? null,
         updatedAt: new Date(),
       };
       const upserted = await tx
@@ -80,6 +81,7 @@ export class PayrollMappingService {
         kostenstelle: input.kostenstelle ?? '',
         ausfallschluessel: input.ausfallschluessel ?? '',
         factorPercent: input.factorPercent ?? 100,
+        retroLohnart: input.retroLohnart ?? '',
       },
     });
     return row;
@@ -115,6 +117,7 @@ export class PayrollMappingService {
         ...(row.kostenstelle ? { kostenstelle: row.kostenstelle } : {}),
         ...(row.ausfallschluessel ? { ausfallschluessel: row.ausfallschluessel } : {}),
         ...(row.factorPercent !== null ? { factorPercent: row.factorPercent } : {}),
+        ...(row.retroLohnart ? { retroLohnart: row.retroLohnart } : {}),
       };
     }
     return mapping;
