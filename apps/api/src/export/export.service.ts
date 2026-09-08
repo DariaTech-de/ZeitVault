@@ -6,6 +6,7 @@ import {
   type PayrollCategory,
   type StampEvent,
   addIsoDays,
+  allocateWorkMinutesByMonth,
   buildAccountingDays,
   countWorkingDays,
   mapToLineItems,
@@ -367,23 +368,36 @@ export class ExportService {
         this.rules.sourcesFor(activeRuleSets, employeeId, memberships),
         birthDates.get(employeeId) ?? null,
       );
-      const days = buildAccountingDays(events, tz, packageFor, materializeAt).filter(
-        (d) => d.date >= from && d.date <= to,
-      );
+      // K-02 (ADR-0018/ADR-0020): Die Monats-Zuordnung einer Grenzschicht
+      // ist konfigurierbar. 'shift_start' zaehlt die ganze Schicht am Tag des
+      // Schichtbeginns (Tage im Zeitraum); 'minute_split' verteilt die
+      // Minuten an der lokalen Monatsgrenze - dafuer werden auch Randtage
+      // ausserhalb des Zeitraums betrachtet und nur die Monatsanteile des
+      // Zeitraums uebernommen (Zeitraum = Monatsspanne der Lauf-Grenzen).
+      const fromMonth = from.slice(0, 7);
+      const toMonth = to.slice(0, 7);
+      const days = buildAccountingDays(events, tz, packageFor, materializeAt);
       // ADR-0019: Unaufgeloeste Schichten (Ende unbekannt) werden NICHT
-      // exportiert - Lohn zahlt nie auf eine Untergrenze. Die Aufloesung
-      // erfolgt durch Menschen; der Perioden-Freeze (F-03, Schnitt 5) wird
-      // solche Perioden zusaetzlich blockieren.
+      // exportiert - Lohn zahlt nie auf eine Untergrenze; der Perioden-Freeze
+      // (F-03) blockiert solche Perioden zusaetzlich.
       for (const day of days) {
-        const graceMs = packageFor(day.date).params.openShiftGraceMinutes * 60_000;
+        const params = packageFor(day.date).params;
+        const graceMs = params.openShiftGraceMinutes * 60_000;
         for (const shift of day.shifts) {
           if (shiftResolution(shift, materializeAt, graceMs) === 'unresolved') continue;
-          const minutes = totalMinutes(
-            materializeShift(shift, materializeAt, graceMs).workIntervals,
-          );
-          if (minutes === 0) continue;
+          const workIntervals = materializeShift(shift, materializeAt, graceMs).workIntervals;
           const key = `${employeeId}|${KIND_CATEGORY[shift.workKind]}`;
-          workedByEmployeeCategory.set(key, (workedByEmployeeCategory.get(key) ?? 0) + minutes);
+          if (params.monthBoundaryAllocation === 'minute_split') {
+            for (const part of allocateWorkMinutesByMonth(workIntervals, shift.startAt, tz, 'minute_split')) {
+              if (part.month < fromMonth || part.month > toMonth) continue;
+              workedByEmployeeCategory.set(key, (workedByEmployeeCategory.get(key) ?? 0) + part.minutes);
+            }
+          } else {
+            if (day.date < from || day.date > to) continue;
+            const minutes = totalMinutes(workIntervals);
+            if (minutes === 0) continue;
+            workedByEmployeeCategory.set(key, (workedByEmployeeCategory.get(key) ?? 0) + minutes);
+          }
         }
       }
     }

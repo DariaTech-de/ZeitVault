@@ -50,6 +50,7 @@ export const ruleParamsSchema = z
     arbzgNightEndMinute: z.number().int().min(0).max(1439),
     maxWeeklyMinutes: z.number().int().min(0),
     contractualWeeklyMinutes: z.number().int().min(0),
+    monthBoundaryAllocation: z.enum(['shift_start', 'minute_split']),
     minFreeSundaysPerYear: z.number().int().min(0),
     sundayCompensationDays: z.number().int().min(0),
     holidayCompensationDays: z.number().int().min(0),

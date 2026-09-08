@@ -30,6 +30,7 @@ export const ARBZG_2026_V1: RulePackage = {
     maxWeeklyMinutes: 48 * 60,
     // C-10: Vertragsmass kommt aus TV/BV (0 = nicht konfiguriert).
     contractualWeeklyMinutes: 0,
+    monthBoundaryAllocation: 'shift_start',
     maxWorkingTimeMode: 'daily',
     averagingPeriodMonths: 6,
     averagingPeriodWeeks: 0,
@@ -84,6 +85,7 @@ export const JARBSCHG_2026_V1: RulePackage = {
     arbzgNightEndMinute: 6 * 60,
     maxWeeklyMinutes: 40 * 60,
     contractualWeeklyMinutes: 0,
+    monthBoundaryAllocation: 'shift_start',
     maxWorkingTimeMode: 'daily_and_weekly',
     averagingPeriodMonths: 1,
     averagingPeriodWeeks: 0,

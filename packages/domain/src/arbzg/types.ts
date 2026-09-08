@@ -1,3 +1,4 @@
+import type { MonthBoundaryAllocation } from '../stamping/month-allocation';
 import type { StampRoundingMode } from '../stamping/rounding';
 
 /** Ein gearbeitetes Zeitintervall (Arbeitszeit, ohne Pausen). */
@@ -113,6 +114,15 @@ export interface ArbZgRuleParams {
   roundingBreakStart: StampRoundingMode;
   roundingBreakEnd: StampRoundingMode;
   roundingClockOut: StampRoundingMode;
+  /**
+   * K-02 (ADR-0018/ADR-0020): Zuordnung einer Grenzschicht zum
+   * Abrechnungsmonat - 'shift_start' (ganze Schicht in den Monat des lokalen
+   * Schichtbeginns; explizit beschlossener Standard, ADR-0018) oder
+   * 'minute_split' (minutengenaue Splittung an der lokalen Monatsgrenze).
+   * Neutraler Parameter (Zuordnungs-, keine Schutzfrage), je TV/BV
+   * konfigurierbar.
+   */
+  monthBoundaryAllocation: MonthBoundaryAllocation;
   /**
    * Kulanzfrist (ADR-0019): Solange das letzte Ereignis einer nicht beendeten
    * Schicht juenger ist, gilt sie als 'open'; danach als 'unresolved'.

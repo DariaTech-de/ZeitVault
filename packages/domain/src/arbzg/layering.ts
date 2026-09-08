@@ -91,6 +91,8 @@ export const PARAM_FAVORABILITY: Readonly<Record<keyof ArbZgRuleParams, Favorabi
   maxWeeklyMinutes: 'lower',
   // C-10: reines Vertragsmass (Zaehler-Definition), keine Schutzrichtung.
   contractualWeeklyMinutes: 'neutral',
+  // K-02: reine Zuordnungsregel, keine Schutzrichtung.
+  monthBoundaryAllocation: 'neutral',
   minFreeSundaysPerYear: 'higher',
   sundayCompensationDays: 'lower',
   holidayCompensationDays: 'lower',

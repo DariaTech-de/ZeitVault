@@ -15,6 +15,7 @@ export * from './stamping/shifts';
 export * from './stamping/day-view';
 export * from './stamping/evaluate';
 export * from './stamping/rounding';
+export * from './stamping/month-allocation';
 export * from './localtime/localtime';
 export * from './calendar/holidays';
 export * from './calendar/worktime';
