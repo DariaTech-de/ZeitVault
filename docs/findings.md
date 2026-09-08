@@ -83,3 +83,25 @@ im passenden Schnitt bearbeitet.
     Cent-Beträge mit den zwei Freistellungs-Anteilen; die Übergabe an die
     Lohnabrechnung läuft weiterhin über den generischen Export (F-01 bleibt
     durch die fehlende DATEV-Schnittstellenbeschreibung blockiert).
+
+## Aus Schnitt 5 (2026-09-08)
+
+15. **Regel- und Stammdatenbestand sind nicht je Periode fixiert**: Die
+    `created_at`-Kappung (ADR-0020) friert die EREIGNISSE eines Monats ein,
+    nicht die Regelsaetze (`rule_sets` sind rueckwirkend anleg-/deaktivierbar)
+    und nicht die Einsatzort-Stammdaten (Nr. 9). Byte-Reproduktion eines
+    eingefrorenen Monats gilt daher „bei unveraendertem Regel-/
+    Stammdatenbestand"; der archivierte Exportinhalt (F-05) ist der
+    verbindliche Byte-Anker. Vollstaendige Loesung: Regelstand-/
+    Bewertungs-Snapshot je Periode beim Freeze (schliesst auch den
+    B-10-Rest: Differenzen aus rueckwirkenden Regelaenderungen).
+16. **Perioden-Freigabekette existiert nur als API** (`/periods`): Web-UI
+    fuer MA-/FK-/HR-Freigabe, Freeze mit Entscheidungsdialog (E-09) und
+    Perioden-Statusanzeige fehlt - zusammen mit den offenen
+    UI-Kennzeichnungen aus Nr. 7/13.
+17. **Audit-Outbox-Entscheidung (Nr. 10) ist jetzt faellig**: Der Freeze
+    (F-03) und die Retro-Kette (F-04) verlassen sich auf
+    Ledger-Vollstaendigkeit; AuditEvents werden weiterhin NACH dem
+    DB-Commit gesendet. Die Architekturentscheidung (transaktionale Outbox
+    oder Kompensation) liegt beim Product Owner - im Schnitt-5-Status
+    ausdruecklich vorgelegt, bewusst nicht eigenmaechtig gebaut.
