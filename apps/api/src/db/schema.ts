@@ -602,6 +602,10 @@ export const exportJobs = pgTable(
     rowCount: integer('row_count').notNull(),
     checksum: varchar('checksum', { length: 64 }).notNull(),
     requestedBy: varchar('requested_by', { length: 128 }).notNull(),
+    /** F-05: aufbewahrter Exportinhalt (Byte-Anker; NULL nur bei Alt-Jobs). */
+    content: text('content'),
+    /** F-05/ADR-0020: created_at-Kappung des Laufs (frozen_at) oder NULL (Live-Stand). */
+    dataCutoff: timestamp('data_cutoff', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('export_jobs_tenant_idx').on(t.tenantId, t.createdAt)],

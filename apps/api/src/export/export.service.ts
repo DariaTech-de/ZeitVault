@@ -17,10 +17,12 @@ import { AuditClient } from '../audit/audit.client';
 import { TenantContextService } from '../common/tenant-context.service';
 import {
   type ExportJobRow,
+  type PayrollPeriodRow,
   type StampEventRow,
   absenceRequests,
   employees,
   exportJobs,
+  payrollPeriods,
   stampEvents,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
@@ -73,6 +75,34 @@ function toRecord(row: StampEventRow): GobdRecord {
     client_event_id: row.clientEventId,
     created_at: row.createdAt.toISOString(),
   };
+}
+
+/**
+ * F-05/ADR-0020: created_at-Kappung fuer eingefrorene Perioden. Der Monat
+ * eines Ereignisses wird - konsistent zur DB-Schranke aus Migration 0029 -
+ * ueber die UTC-Grenze bestimmt; fuer eingefrorene Monate zaehlen nur
+ * Ereignisse mit created_at <= frozen_at. Der Datenstand des Ursprungsmonats
+ * ist damit dauerhaft fixiert; spaetere Korrekturen speisen die
+ * Retro-Differenz (F-04).
+ */
+function utcMonthOf(at: Date): string {
+  return at.toISOString().slice(0, 7);
+}
+
+function frozenCutoffs(periods: readonly PayrollPeriodRow[]): Map<string, Date> {
+  const map = new Map<string, Date>();
+  for (const p of periods) {
+    if (p.status === 'frozen' && p.frozenAt) map.set(p.period, p.frozenAt);
+  }
+  return map;
+}
+
+function capToFrozen(rows: readonly StampEventRow[], cutoffs: Map<string, Date>): StampEventRow[] {
+  if (cutoffs.size === 0) return [...rows];
+  return rows.filter((row) => {
+    const cutoff = cutoffs.get(utcMonthOf(row.occurredAt));
+    return !cutoff || row.createdAt.getTime() <= cutoff.getTime();
+  });
 }
 
 @Injectable()
@@ -128,6 +158,8 @@ export class ExportService {
           rowCount: rows.length,
           checksum: sum,
           requestedBy: ctx.userId,
+          // F-05: Inhalt aufbewahren (Byte-Anker).
+          content,
         })
         .returning();
       return { job: inserted[0], rowCount: rows.length, sum, content };
@@ -166,10 +198,17 @@ export class ExportService {
   ): Promise<ExportResult & { unmapped: Array<{ category: PayrollCategory; value: number }> }> {
     const ctx = this.tenantContext.require();
     const mapping = await this.payrollMappings.getMapping();
-    const aggregates = await this.aggregatePayroll(from, to);
+    const { aggregates, frozen } = await this.aggregatePayroll(from, to);
     const { items, unmapped } = mapToLineItems(aggregates, mapping);
     const content = toPayrollCsv(items);
     const sum = checksum(content);
+    // F-05: Liegt der Zeitraum vollstaendig in EINER eingefrorenen Periode,
+    // dokumentiert data_cutoff die angewandte created_at-Kappung.
+    const singleMonth = from.slice(0, 7) === to.slice(0, 7) ? from.slice(0, 7) : null;
+    const dataCutoff =
+      (singleMonth &&
+        frozen.find((p) => p.period === singleMonth && p.status === 'frozen')?.frozenAt) ||
+      null;
 
     const job = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
@@ -184,6 +223,9 @@ export class ExportService {
           rowCount: items.length,
           checksum: sum,
           requestedBy: ctx.userId,
+          // F-05: Inhalt aufbewahren; Kappung dokumentieren.
+          content,
+          dataCutoff,
         })
         .returning();
       return inserted[0];
@@ -213,8 +255,19 @@ export class ExportService {
     };
   }
 
-  /** Aggregiert Arbeitszeit (Minuten) und genehmigte Abwesenheiten (Tage) je Mitarbeitenden. */
-  private async aggregatePayroll(from: string, to: string): Promise<PayrollAggregate[]> {
+  /**
+   * Aggregiert Arbeitszeit (Minuten) und genehmigte Abwesenheiten (Tage) je
+   * Mitarbeitenden. Datenstand (F-05/ADR-0020): ohne `capAll` gilt je
+   * eingefrorenem Monat die created_at-Kappung an dessen `frozen_at`; mit
+   * `capAll` wird ALLES an einem festen Zeitpunkt gekappt (Basis der
+   * Retro-Differenzrechnung, F-04). Abwesenheiten kappen analog ueber den
+   * Entscheidungszeitpunkt (decided_at).
+   */
+  private async aggregatePayroll(
+    from: string,
+    to: string,
+    capAll?: Date,
+  ): Promise<{ aggregates: PayrollAggregate[]; frozen: PayrollPeriodRow[] }> {
     const ctx = this.tenantContext.require();
     // Ladefenster mit 48-h-Kontext: Schichten, die vor `from` beginnen oder am
     // `to`-Tag ueber Mitternacht laufen, werden vollstaendig geladen; die
@@ -225,9 +278,13 @@ export class ExportService {
       new Date(`${to}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000 + PAD_MS,
     );
 
-    const { emps, stamps, absences } = await this.db.transaction(async (tx) => {
+    const { emps, stamps, absences, frozen } = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       const empRows = await tx.select().from(employees).where(eq(employees.tenantId, ctx.tenantId));
+      const periodRows = await tx
+        .select()
+        .from(payrollPeriods)
+        .where(eq(payrollPeriods.tenantId, ctx.tenantId));
       const stampBase = await tx
         .select()
         .from(stampEvents)
@@ -241,17 +298,31 @@ export class ExportService {
         .orderBy(asc(stampEvents.employeeId), asc(stampEvents.occurredAt));
       // Korrektur-Abschluss: eine Korrektur ausserhalb des Ladefensters darf
       // ihr Original im Lohnexport nicht wieder wirksam machen (F-01-Basis).
-      const stampRows = await closeOverCorrections(
+      const closedRows = await closeOverCorrections(
         stampBase,
         stampCorrectorFetcher(tx, ctx.tenantId),
       );
+      // F-05: Kappung NACH dem Korrektur-Abschluss - ein nach dem Freeze
+      // entstandener Korrektor faellt weg, sein Original bleibt wirksam
+      // (der Stand der Periode zum Freeze-Zeitpunkt).
+      const cutoffs = frozenCutoffs(periodRows);
+      const stampRows = capAll
+        ? closedRows.filter((r) => r.createdAt.getTime() <= capAll.getTime())
+        : capToFrozen(closedRows, cutoffs);
       const absenceRows = await tx
         .select()
         .from(absenceRequests)
         .where(
           and(eq(absenceRequests.tenantId, ctx.tenantId), eq(absenceRequests.status, 'approved')),
         );
-      return { emps: empRows, stamps: stampRows, absences: absenceRows };
+      const cappedAbsences = absenceRows.filter((a) => {
+        const decidedAt = a.decidedAt ?? a.createdAt;
+        if (capAll) return decidedAt.getTime() <= capAll.getTime();
+        const clampedFrom = a.fromDate > from ? a.fromDate : from;
+        const cutoff = cutoffs.get(clampedFrom.slice(0, 7));
+        return !cutoff || decidedAt.getTime() <= cutoff.getTime();
+      });
+      return { emps: empRows, stamps: stampRows, absences: cappedAbsences, frozen: periodRows };
     });
 
     const personnel = new Map(emps.map((e) => [e.id, e.personnelNumber]));
@@ -339,11 +410,25 @@ export class ExportService {
       }
     }
     // Stabile Reihenfolge für reproduzierbaren Export.
-    return aggregates.sort((a, b) =>
+    aggregates.sort((a, b) =>
       a.personnelNumber === b.personnelNumber
         ? a.category.localeCompare(b.category)
         : a.personnelNumber.localeCompare(b.personnelNumber),
     );
+    return { aggregates, frozen };
+  }
+
+  /** Ein protokollierter Export inkl. aufbewahrtem Inhalt (F-05). */
+  async getJob(id: string): Promise<ExportJobRow | null> {
+    const ctx = this.tenantContext.require();
+    const rows = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      return tx
+        .select()
+        .from(exportJobs)
+        .where(and(eq(exportJobs.tenantId, ctx.tenantId), eq(exportJobs.id, id)));
+    });
+    return rows[0] ?? null;
   }
 
   /** Listet die protokollierten Exporte des Mandanten (ohne Inhalt). */

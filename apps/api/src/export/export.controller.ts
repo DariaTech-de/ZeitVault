@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { payrollCategorySchema, setPayrollMappingSchema } from '@zeitvault/types';
@@ -78,5 +78,14 @@ export class ExportController {
   @Roles('manager', 'admin')
   async list(): Promise<ExportJobRow[]> {
     return this.exports.list();
+  }
+
+  /** Ein Export inkl. aufbewahrtem Inhalt (F-05: Byte-Anker der Reproduzierbarkeit). */
+  @Get(':id')
+  @Roles('manager', 'admin')
+  async get(@Param('id') id: string): Promise<ExportJobRow> {
+    const job = await this.exports.getJob(z.string().uuid().parse(id));
+    if (!job) throw new NotFoundException('Export nicht gefunden.');
+    return job;
   }
 }
