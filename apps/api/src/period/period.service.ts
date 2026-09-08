@@ -13,8 +13,10 @@ import { TenantContextService } from '../common/tenant-context.service';
 import {
   type PayrollPeriodRow,
   type StampEventRow,
+  absenceRequests,
   employees,
   payrollPeriods,
+  stampCorrectionRequests,
   stampEvents,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
@@ -31,7 +33,8 @@ import { WorkLocationService } from '../work-location/work-location.service';
  * - unaufgeloeste Schichten blockieren IMMER (ADR-0019: Lohn zahlt nie auf
  *   eine Untergrenze; die Aufloesung trifft ein Mensch);
  * - offene Anpassungs-/Abwesenheitsantraege blockieren ODER erfordern eine
- *   dokumentierte Entscheidung (E-09; folgt als eigener Schritt).
+ *   dokumentierte Entscheidung der freigebenden Person (E-09; persistiert an
+ *   der Periode und im Audit-Ledger).
  */
 
 const PAD_MS = 48 * 60 * 60 * 1000;
@@ -213,6 +216,19 @@ export class PeriodService {
           `${unresolved.join(', ')}. Aufloesung per Anpassungsantrag erforderlich (ADR-0019).`,
       );
     }
+    // E-09: offene Antraege blockieren den Cut-off ODER erzwingen eine
+    // dokumentierte Entscheidung der freigebenden Person (persistiert an der
+    // Periode + im Audit-Ledger). Unaufgeloeste Schichten sind davon bewusst
+    // ausgenommen - sie blockieren IMMER (oben).
+    const openItems = await this.openItems(period);
+    if (openItems.total > 0 && !openItemsDecision) {
+      throw new ConflictException(
+        `Periode ${period} kann nicht eingefroren werden: ${openItems.total} offene ` +
+          `Antraege beruehren den Zeitraum (${openItems.corrections} Anpassung, ` +
+          `${openItems.absences} Abwesenheit). Entscheiden Sie die Antraege oder frieren ` +
+          'Sie mit einer dokumentierten Entscheidung (openItemsDecision) ein (E-09).',
+      );
+    }
     const row = await this.tx(async (tx, tenantId) => {
       const existing = await tx
         .select()
@@ -245,10 +261,52 @@ export class PeriodService {
       subjectId: row.id,
       payload: {
         period,
-        ...(openItemsDecision ? { openItemsDecision } : {}),
+        ...(openItemsDecision
+          ? {
+              openItemsDecision,
+              openCorrectionRequests: openItems.corrections,
+              openAbsenceRequests: openItems.absences,
+            }
+          : {}),
       },
     });
     return row;
+  }
+
+  /** Offene Antraege, die die Periode beruehren (E-09-Kopplung an den Cut-off). */
+  private async openItems(
+    period: string,
+  ): Promise<{ corrections: number; absences: number; total: number }> {
+    const from = periodStart(period);
+    const endExclusive = periodEndExclusive(period);
+    const start = new Date(`${from}T00:00:00.000Z`);
+    const end = new Date(`${endExclusive}T00:00:00.000Z`);
+    const { corrections, absences } = await this.tx(async (tx, tenantId) => {
+      const corr = await tx
+        .select({ id: stampCorrectionRequests.id })
+        .from(stampCorrectionRequests)
+        .where(
+          and(
+            eq(stampCorrectionRequests.tenantId, tenantId),
+            eq(stampCorrectionRequests.status, 'requested'),
+            gte(stampCorrectionRequests.proposedOccurredAt, start),
+            lt(stampCorrectionRequests.proposedOccurredAt, end),
+          ),
+        );
+      const abs = await tx
+        .select({ id: absenceRequests.id })
+        .from(absenceRequests)
+        .where(
+          and(
+            eq(absenceRequests.tenantId, tenantId),
+            eq(absenceRequests.status, 'requested'),
+            lt(absenceRequests.fromDate, endExclusive),
+            gte(absenceRequests.toDate, from),
+          ),
+        );
+      return { corrections: corr.length, absences: abs.length };
+    });
+    return { corrections, absences, total: corrections + absences };
   }
 
   /** Personalnummern mit unaufgeloesten Schichten, deren Abrechnungstag in der Periode liegt. */

@@ -160,6 +160,46 @@ describe('F-03 AK: Nach Freeze sind Zeiteintraege des Zeitraums auf DB-EBENE ges
   });
 });
 
+describe('E-09: offene Antraege blockieren den Freeze oder erzwingen eine dokumentierte Entscheidung', () => {
+  it('offener Anpassungsantrag in der Periode -> Freeze 409; mit dokumentierter Entscheidung -> eingefroren', async () => {
+    const emp = await makeEmployee('PER-2001');
+    await insertStamps(emp, [['2026-06-08T06:00:00.000Z', '2026-06-08T14:00:00.000Z']]);
+    await withTenant(pool, TENANT, (c) =>
+      c.query(
+        `insert into stamp_correction_requests
+           (tenant_id, employee_id, kind, proposed_kind, proposed_occurred_at, reason)
+         values ($1, $2, 'add', 'clock_out', '2026-06-09T15:00:00.000Z', 'Ausstempeln vergessen')`,
+        [TENANT, emp],
+      ),
+    );
+    await asTenant(() => periods.approveEmployee('2026-06'));
+    await asTenant(() => periods.approveManager('2026-06'));
+
+    await expect(asTenant(() => periods.freeze('2026-06'))).rejects.toThrow(/offene/i);
+
+    const frozen = await asTenant(() =>
+      periods.freeze('2026-06', 'Antrag PER-2001 wird im Folgemonat als Retro-Korrektur verarbeitet (HR-Entscheid).'),
+    );
+    expect(frozen.status).toBe('frozen');
+    expect(frozen.openItemsDecision).toContain('Retro-Korrektur');
+  });
+
+  it('offener Abwesenheitsantrag im Zeitraum blockiert ebenfalls', async () => {
+    const emp = await makeEmployee('PER-2002');
+    await insertStamps(emp, [['2026-07-06T06:00:00.000Z', '2026-07-06T14:00:00.000Z']]);
+    await withTenant(pool, TENANT, (c) =>
+      c.query(
+        `insert into absence_requests (tenant_id, employee_id, type, from_date, to_date, status)
+         values ($1, $2, 'vacation', '2026-07-20', '2026-07-24', 'requested')`,
+        [TENANT, emp],
+      ),
+    );
+    await asTenant(() => periods.approveEmployee('2026-07'));
+    await asTenant(() => periods.approveManager('2026-07'));
+    await expect(asTenant(() => periods.freeze('2026-07'))).rejects.toThrow(/offene/i);
+  });
+});
+
 describe('ADR-0019/ADR-0020: unaufgeloeste Schichten blockieren den Freeze', () => {
   it('Periode mit unaufgeloester Schicht kann nicht eingefroren werden', async () => {
     const emp = await makeEmployee('PER-1004');
