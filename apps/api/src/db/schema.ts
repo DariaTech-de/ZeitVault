@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   customType,
   date,
@@ -306,6 +307,25 @@ export const reprocessingRuns = pgTable(
   (t) => [index('reprocessing_runs_tenant_idx').on(t.tenantId, t.createdAt)],
 );
 export type ReprocessingRunRow = typeof reprocessingRuns.$inferSelect;
+
+// ADR-0021: Durable Audit-Outbox (Versandwarteschlange zum Ledger; der
+// manipulationsevidente Trail entsteht weiterhin NUR im Ledger-Service).
+export const auditOutbox = pgTable(
+  'audit_outbox',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    /** Strikte Versandreihenfolge (Migration 0032: IDENTITY). */
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
+    event: jsonb('event').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    dispatchedAt: timestamp('dispatched_at', { withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+  },
+  (t) => [index('audit_outbox_tenant_idx').on(t.tenantId)],
+);
+export type AuditOutboxRow = typeof auditOutbox.$inferSelect;
 
 // F-03 (ADR-0020): Abrechnungsperiode mit Freigabekette; eingefrorene
 // Perioden sind unveraenderlich (DB-Trigger, Migration 0029).
