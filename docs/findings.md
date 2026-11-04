@@ -105,3 +105,21 @@ im passenden Schnitt bearbeitet.
     DB-Commit gesendet. Die Architekturentscheidung (transaktionale Outbox
     oder Kompensation) liegt beim Product Owner - im Schnitt-5-Status
     ausdruecklich vorgelegt, bewusst nicht eigenmaechtig gebaut.
+
+## Aus dem Nachtrag zu Schnitt 5 (2026-11-04)
+
+18. **Nr. 10/17 entschieden und umgesetzt (ADR-0021):** AuditEvents laufen
+    ueber eine durable Outbox in der Anwendungs-DB; ein nicht erreichbarer
+    Ledger verliert keine Ereignisse mehr und bricht keine Nutzeraktion
+    mehr ab. Offen als geplanter Folgeschritt: die Aufrufstellen
+    schrittweise auf die atomare Transaktionskopplung `append(event, tx)`
+    migrieren (bis dahin bleibt ein kleines Crash-Fenster zwischen
+    Geschaefts-Commit und Outbox-Einfuegen); Monitoring der Outbox-Tiefe
+    (attempts/last_error) in die Ops-Dashboards aufnehmen.
+19. **Nr. 15 fuer die REGELSCHICHT geschlossen (ADR-0022):**
+    `rule_sets.deactivated_at` + Aufloesung "as of frozen_at"; rueckwirkende
+    Regelaenderungen buchen als F-04-Retro-Differenz (B-10 damit
+    implementiert). WEITER OFFEN aus Nr. 9/15: Stammdaten ohne
+    Zeitpunkt-Historie (Einsatzort-Default/active, Geburtsdatum,
+    Gruppen-Mitgliedschaften ohne Anlagezeitpunkt) - der archivierte
+    Exportinhalt (F-05) bleibt dafuer der Byte-Anker.
