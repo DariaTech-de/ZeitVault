@@ -378,7 +378,8 @@ export class RulesService {
     const row = await this.tx(async (tx, tenantId) => {
       const updated = await tx
         .update(ruleSets)
-        .set({ active: false })
+        // ADR-0022: Deaktivierung wird datiert (Regelstand-Kappung).
+        .set({ active: false, deactivatedAt: new Date() })
         .where(and(eq(ruleSets.tenantId, tenantId), eq(ruleSets.id, id)))
         .returning();
       if (!updated[0]) throw new NotFoundException('Regelsatz nicht gefunden.');

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import {
   type DatevMapping,
   type PayrollAggregate,
@@ -25,6 +25,7 @@ import {
   employees,
   exportJobs,
   payrollPeriods,
+  ruleSets,
   stampEvents,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
@@ -359,7 +360,18 @@ export class ExportService {
       travel: 'travel',
     } as const satisfies Record<string, PayrollCategory>;
     const workedByEmployeeCategory = new Map<string, number>();
-    const activeRuleSets = await this.rules.loadActiveRuleSets();
+    // ADR-0022 (Regelstand-Kappung): Der Ein-Monats-Lauf einer eingefrorenen
+    // Periode loest Regeln "as of frozen_at" auf; mit capAll (Basis/Ziel der
+    // Retro-Rechnung) werden Regeln am selben Zeitpunkt gekappt wie die
+    // Ereignisse. Mehrmonats-Laeufe loesen live auf (dokumentiert).
+    const aggSingleMonth = from.slice(0, 7) === to.slice(0, 7) ? from.slice(0, 7) : null;
+    const rulesAsOf =
+      capAll ??
+      (aggSingleMonth
+        ? (frozen.find((p) => p.period === aggSingleMonth && p.status === 'frozen')?.frozenAt ??
+          undefined)
+        : undefined);
+    const activeRuleSets = await this.rules.loadActiveRuleSets(rulesAsOf);
     const memberships = await this.rules.loadGroupMemberships();
     const birthDates = await this.rules.loadBirthDates();
     for (const [employeeId, events] of byEmployee) {
@@ -542,7 +554,32 @@ export class ExportService {
           ),
         )
         .limit(1);
-      return changedAbsences.length > 0;
+      if (changedAbsences.length > 0) return true;
+      // ADR-0022: Auch Regelsatz-Anlagen/-Deaktivierungen im Kappungsfenster
+      // sind Aenderungen gegenueber dem eingefrorenen Stand, wenn ihre
+      // Gueltigkeit die Periode beruehrt.
+      const changedRuleSets = await tx
+        .select({ id: ruleSets.id })
+        .from(ruleSets)
+        .where(
+          and(
+            eq(ruleSets.tenantId, ctx.tenantId),
+            lt(ruleSets.validFrom, endExclusive),
+            or(isNull(ruleSets.validTo), gte(ruleSets.validTo, from)),
+            or(
+              and(
+                sql`${ruleSets.createdAt} > ${prevCutoff}`,
+                sql`${ruleSets.createdAt} <= ${cutoffM}`,
+              ),
+              and(
+                sql`${ruleSets.deactivatedAt} > ${prevCutoff}`,
+                sql`${ruleSets.deactivatedAt} <= ${cutoffM}`,
+              ),
+            ),
+          ),
+        )
+        .limit(1);
+      return changedRuleSets.length > 0;
     });
   }
 

@@ -282,6 +282,8 @@ export const ruleSets = pgTable(
     validTo: date('valid_to'),
     params: jsonb('params').notNull().$type<Record<string, number | string>>(),
     active: boolean('active').notNull().default(true),
+    /** ADR-0022: Deaktivierungszeitpunkt - Basis der Regelstand-Kappung. */
+    deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('rule_sets_tenant_idx').on(t.tenantId, t.validFrom)],

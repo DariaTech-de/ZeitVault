@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import {
   ARBZG_2026_V1,
   RuleConflictError,
@@ -40,15 +40,27 @@ export class RuleResolutionService {
     private readonly tenantContext: TenantContextService,
   ) {}
 
-  /** Alle aktiven Regelsaetze des Mandanten (eine Abfrage). */
-  async loadActiveRuleSets(): Promise<RuleSetRow[]> {
+  /**
+   * Regelsaetze des Mandanten (eine Abfrage). Ohne `asOf` der AKTUELLE
+   * Bestand (Live-Pfade); mit `asOf` der HISTORISCHE Bestand zum Zeitpunkt
+   * (ADR-0022, Regelstand-Kappung): wirksam ist, was zu diesem Zeitpunkt
+   * bereits angelegt und noch nicht deaktiviert war - eingefrorene Perioden
+   * loesen Regeln "as of frozen_at" auf.
+   */
+  async loadActiveRuleSets(asOf?: Date): Promise<RuleSetRow[]> {
     const ctx = this.tenantContext.require();
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const stateFilter = asOf
+        ? and(
+            lte(ruleSets.createdAt, asOf),
+            or(isNull(ruleSets.deactivatedAt), gt(ruleSets.deactivatedAt, asOf)),
+          )
+        : eq(ruleSets.active, true);
       return tx
         .select()
         .from(ruleSets)
-        .where(and(eq(ruleSets.tenantId, ctx.tenantId), eq(ruleSets.active, true)));
+        .where(and(eq(ruleSets.tenantId, ctx.tenantId), stateFilter));
     });
   }
 
