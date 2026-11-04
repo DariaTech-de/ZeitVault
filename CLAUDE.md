@@ -147,6 +147,7 @@ Nicht-triviale Entscheidungen werden als ADR dokumentiert (relative Links in Cro
 - [`docs/adr/0018-abrechnungstag-vs-zeitscheiben.md`](docs/adr/0018-abrechnungstag-vs-zeitscheiben.md) – Abrechnungstag (accounting_day) getrennt von minutengenauer Zeitscheiben-Splittung
 - [`docs/adr/0019-unresolved-schichten.md`](docs/adr/0019-unresolved-schichten.md) – Unresolved-Zustandsmodell für nicht beendete Schichten (kein Implicit-Close, kein synthetisches Ereignis)
 - [`docs/adr/0020-abrechnungsperiode-freeze-retro.md`](docs/adr/0020-abrechnungsperiode-freeze-retro.md) – Abrechnungsperiode, Freeze (DB-Ebene) und Retro-Differenzen über Kappungsstände
+- [`docs/adr/0021-audit-outbox.md`](docs/adr/0021-audit-outbox.md) – Transaktionale Audit-Outbox für den Ledger-Versand (durable-first, Relay in seq-Reihenfolge)
 
 Einheitliches ADR-Format (Überschriften exakt):
 
