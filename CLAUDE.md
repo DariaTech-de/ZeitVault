@@ -148,6 +148,7 @@ Nicht-triviale Entscheidungen werden als ADR dokumentiert (relative Links in Cro
 - [`docs/adr/0019-unresolved-schichten.md`](docs/adr/0019-unresolved-schichten.md) – Unresolved-Zustandsmodell für nicht beendete Schichten (kein Implicit-Close, kein synthetisches Ereignis)
 - [`docs/adr/0020-abrechnungsperiode-freeze-retro.md`](docs/adr/0020-abrechnungsperiode-freeze-retro.md) – Abrechnungsperiode, Freeze (DB-Ebene) und Retro-Differenzen über Kappungsstände
 - [`docs/adr/0021-audit-outbox.md`](docs/adr/0021-audit-outbox.md) – Transaktionale Audit-Outbox für den Ledger-Versand (durable-first, Relay in seq-Reihenfolge)
+- [`docs/adr/0022-regelstand-kappung.md`](docs/adr/0022-regelstand-kappung.md) – Regelstand-Kappung je eingefrorener Periode (deactivated_at, Auflösung „as of", Retro für Regeländerungen)
 
 Einheitliches ADR-Format (Überschriften exakt):
 
