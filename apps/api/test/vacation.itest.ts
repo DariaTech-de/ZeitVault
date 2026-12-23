@@ -138,3 +138,83 @@ describe('E-03: Uebertrag mit konfigurierbarem Stichtag', () => {
     await asTenant(() => vacation.setSettings({ carryoverDeadline: '03-31' }));
   });
 });
+
+// E-04: Verfall nur nach erfuellter Mitwirkungsobliegenheit (Hinweis- und
+// Aufforderungspflicht, BAG/EuGH). Der Hinweis wird automatisiert zugestellt
+// und der Versandnachweis (Zeitstempel, Empfaenger, Inhalt) revisionssicher
+// gespeichert; OHNE Nachweis verfaellt nichts.
+describe('E-04: Hinweis, Versandnachweis, Verfall nur mit Nachweis', () => {
+  it('Hinweis erzeugt revisionssicheren Nachweis; danach verfaellt der Uebertrag zum Stichtag', async () => {
+    const emp = await makeEmployee('VAC-3001', '2024-01-01');
+    await asTenant(() =>
+      vacation.setProfile({ employeeId: emp, validFrom: '2024-01-01', workdaysPerWeek: 5 }),
+    );
+    // 2025: 19 Arbeitstage genommen -> 1 Tag Rest.
+    const req = await asTenant(() =>
+      absence.createRequest({ employeeId: emp, type: 'vacation', from: '2025-07-07', to: '2025-07-31' }),
+    );
+    await asTenant(() => absence.decide({ id: req.id, action: 'approve' }));
+
+    const sent = await asTenant(() => vacation.sendNotices(2025));
+    expect(sent.some((n) => n.employeeId === emp)).toBe(true);
+    const notice = sent.find((n) => n.employeeId === emp)!;
+    expect(notice.content).toContain('Resturlaub');
+    expect(notice.sentAt).toBeTruthy();
+
+    // Der soeben (heute) versandte Hinweis ist fuer den Stichtag 31.03.2026
+    // NICHT mehr rechtzeitig - ohne rechtzeitigen Nachweis kein Verfall.
+    const late = await asTenant(() => vacation.summary(emp, 2026, '2026-04-01'));
+    expect(late.carryoverExpired).toBe(false);
+
+    // Mit RECHTZEITIG zugestelltem Hinweis (Fixture: Versand 15.12.2025)
+    // verfaellt der Uebertrag nach dem Stichtag; davor zaehlt er.
+    await withTenant(pool, TENANT, (c) =>
+      c.query(
+        `insert into vacation_notices (tenant_id, employee_id, year, sent_at, recipient, content)
+         values ($1, $2, 2025, '2025-12-15T09:00:00Z', 'Urlaub VAC-3001', 'Hinweis: 1 Tag Resturlaub 2025, Verfall 31.03.2026')`,
+        [TENANT, emp],
+      ),
+    );
+    const before = await asTenant(() => vacation.summary(emp, 2026, '2026-02-01'));
+    expect(before.carryoverDays).toBe(1);
+    expect(before.carryoverExpired).toBe(false);
+    const after = await asTenant(() => vacation.summary(emp, 2026, '2026-04-01'));
+    expect(after.carryoverExpired).toBe(true);
+    expect(after.remainingDays).toBe(20); // nur der laufende Anspruch
+  });
+
+  it('OHNE Versandnachweis kein Verfall - der Uebertrag bleibt auch nach dem Stichtag', async () => {
+    const emp = await makeEmployee('VAC-3002', '2024-01-01');
+    await asTenant(() =>
+      vacation.setProfile({ employeeId: emp, validFrom: '2024-01-01', workdaysPerWeek: 5 }),
+    );
+    const req = await asTenant(() =>
+      absence.createRequest({ employeeId: emp, type: 'vacation', from: '2025-07-07', to: '2025-07-31' }),
+    );
+    await asTenant(() => absence.decide({ id: req.id, action: 'approve' }));
+
+    const after = await asTenant(() => vacation.summary(emp, 2026, '2026-04-01'));
+    expect(after.carryoverDays).toBe(1);
+    expect(after.carryoverExpired).toBe(false);
+    expect(after.remainingDays).toBe(21);
+  });
+
+  it('der Versandnachweis ist append-only (UPDATE/DELETE scheitern auf DB-Ebene)', async () => {
+    const rows = await withTenant(pool, TENANT, (c) =>
+      c.query(`select id from vacation_notices limit 1`),
+    );
+    expect(rows.rowCount).toBe(1);
+    await expect(
+      withTenant(pool, TENANT, (c) =>
+        c.query(`update vacation_notices set content = 'manipuliert' where id = $1`, [
+          rows.rows[0].id,
+        ]),
+      ),
+    ).rejects.toThrow(/append-only/i);
+    await expect(
+      withTenant(pool, TENANT, (c) =>
+        c.query(`delete from vacation_notices where id = $1`, [rows.rows[0].id]),
+      ),
+    ).rejects.toThrow(/append-only/i);
+  });
+});

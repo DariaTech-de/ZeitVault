@@ -14,9 +14,12 @@ import { TenantContextService } from '../common/tenant-context.service';
 import {
   type AbsenceRequestRow,
   type EmployeeVacationProfileRow,
+  type VacationNoticeRow,
   absenceRequests,
   employeeVacationProfiles,
   employees,
+  notifications,
+  vacationNotices,
   vacationSettings,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
@@ -36,7 +39,13 @@ export interface VacationSummary {
   carryoverDays: number;
   /** E-03: Stichtag, bis zu dem der Uebertrag genommen werden kann. */
   carryoverExpiresOn: string;
-  /** Anspruch + Uebertrag - genommen. */
+  /**
+   * E-04: true, wenn der Uebertrag zum Stichtag verfallen ist - Verfall gibt
+   * es NUR mit revisionssicherem Hinweis-Nachweis fuer das Vorjahr
+   * (Mitwirkungsobliegenheit); ohne Nachweis bleibt der Uebertrag bestehen.
+   */
+  carryoverExpired: boolean;
+  /** Anspruch + wirksamer Uebertrag - genommen. */
   remainingDays: number;
 }
 
@@ -185,8 +194,17 @@ export class VacationService {
     return rows[0]?.carryoverDeadline ?? '03-31';
   }
 
-  /** Urlaubskonto fuer ein Jahr (inkl. Vorjahres-Uebertrag). */
-  async summary(employeeId: string, year: number): Promise<VacationSummary> {
+  /**
+   * Urlaubskonto fuer ein Jahr (inkl. Vorjahres-Uebertrag). `asOf` ist der
+   * Bewertungsstichtag (Default: heute) - nach dem Uebertragsstichtag
+   * verfaellt der Uebertrag NUR, wenn fuer das Vorjahr ein Hinweis-Nachweis
+   * existiert, der bis zum Stichtag zugestellt wurde (E-04).
+   */
+  async summary(
+    employeeId: string,
+    year: number,
+    asOf: string = new Date().toISOString().slice(0, 10),
+  ): Promise<VacationSummary> {
     const [current, previous, deadline] = [
       await this.yearFigures(employeeId, year),
       await this.yearFigures(employeeId, year - 1),
@@ -196,8 +214,14 @@ export class VacationService {
       0,
       Math.round((previous.entitlementDays - previous.takenDays) * 100) / 100,
     );
+    const carryoverExpiresOn = `${year}-${deadline}`;
+    let carryoverExpired = false;
+    if (carryoverDays > 0 && asOf > carryoverExpiresOn) {
+      carryoverExpired = await this.noticeExists(employeeId, year - 1, carryoverExpiresOn);
+    }
+    const effectiveCarryover = carryoverExpired ? 0 : carryoverDays;
     const remainingDays =
-      Math.round((current.entitlementDays + carryoverDays - current.takenDays) * 100) / 100;
+      Math.round((current.entitlementDays + effectiveCarryover - current.takenDays) * 100) / 100;
     return {
       employeeId,
       year,
@@ -205,9 +229,96 @@ export class VacationService {
       reductionTwelfths: current.reductionTwelfths,
       takenDays: current.takenDays,
       carryoverDays,
-      carryoverExpiresOn: `${year}-${deadline}`,
+      carryoverExpiresOn,
+      carryoverExpired,
       remainingDays,
     };
+  }
+
+  /** Gibt es einen bis `byIsoDate` zugestellten Hinweis fuer das Urlaubsjahr? */
+  private async noticeExists(
+    employeeId: string,
+    year: number,
+    byIsoDate: string,
+  ): Promise<boolean> {
+    const rows = await this.tx(async (tx, tenantId) =>
+      tx
+        .select({ id: vacationNotices.id, sentAt: vacationNotices.sentAt })
+        .from(vacationNotices)
+        .where(
+          and(
+            eq(vacationNotices.tenantId, tenantId),
+            eq(vacationNotices.employeeId, employeeId),
+            eq(vacationNotices.year, year),
+          ),
+        ),
+    );
+    return rows.some((r) => r.sentAt.toISOString().slice(0, 10) <= byIsoDate);
+  }
+
+  /**
+   * E-04: versendet den Hinweis (Resturlaub + Verfallsdatum + Aufforderung)
+   * an alle Mitarbeitenden mit Resturlaub im Jahr: Zustellung in die
+   * Benachrichtigungs-Inbox, revisionssicherer Versandnachweis
+   * (vacation_notices, append-only) und AuditEvent je Hinweis.
+   */
+  async sendNotices(year: number): Promise<VacationNoticeRow[]> {
+    const ctx = this.tenantContext.require();
+    const deadline = await this.carryoverDeadline();
+    const emps = await this.tx(async (tx, tenantId) =>
+      tx
+        .select()
+        .from(employees)
+        .where(and(eq(employees.tenantId, tenantId), eq(employees.status, 'active'))),
+    );
+    const sent: VacationNoticeRow[] = [];
+    for (const emp of emps) {
+      let rest = 0;
+      try {
+        const figures = await this.yearFigures(emp.id, year);
+        rest = Math.max(
+          0,
+          Math.round((figures.entitlementDays - figures.takenDays) * 100) / 100,
+        );
+      } catch {
+        continue; // kein Urlaubsprofil -> kein berechenbarer Anspruch, kein Hinweis
+      }
+      if (rest <= 0) continue;
+      const expiry = `${year + 1}-${deadline}`;
+      const recipient = `${emp.displayName} (${emp.personnelNumber})`;
+      const content =
+        `Hinweis nach der Mitwirkungsobliegenheit: Sie haben fuer ${year} noch ` +
+        `${rest} Tage Resturlaub. Bitte beantragen Sie den Urlaub rechtzeitig - ` +
+        `nicht genommener Resturlaub verfaellt zum ${expiry}, wenn er trotz dieses ` +
+        'Hinweises nicht genommen wird.';
+      const row = await this.tx(async (tx, tenantId) => {
+        const inserted = await tx
+          .insert(vacationNotices)
+          .values({ tenantId, employeeId: emp.id, year, recipient, content })
+          .returning();
+        // Zustellung in die Inbox des Mitarbeitenden (automatisierter Versand).
+        await tx.insert(notifications).values({
+          tenantId,
+          audience: 'employee',
+          employeeId: emp.id,
+          code: 'VACATION_FORFEITURE_NOTICE',
+          severity: 'warning',
+          message: content,
+        });
+        return inserted[0];
+      });
+      if (!row) continue;
+      await this.audit.append({
+        tenantId: ctx.tenantId,
+        action: 'vacation.notice_sent',
+        actorId: ctx.userId,
+        subjectType: 'vacation_notice',
+        subjectId: row.id,
+        payload: { employeeId: emp.id, year, recipient, restDays: rest, expiresOn: expiry },
+      });
+      sent.push(row);
+    }
+    return sent;
   }
 
   /** Anspruch + genommene Tage EINES Jahres (ohne Uebertrag). */

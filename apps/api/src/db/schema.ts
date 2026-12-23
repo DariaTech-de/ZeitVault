@@ -529,6 +529,23 @@ export const employeeVacationProfiles = pgTable(
 );
 export type EmployeeVacationProfileRow = typeof employeeVacationProfiles.$inferSelect;
 
+// E-04: revisionssicherer Versandnachweis der Hinweispflicht (append-only).
+export const vacationNotices = pgTable(
+  'vacation_notices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    employeeId: uuid('employee_id').notNull(),
+    year: integer('year').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+    recipient: varchar('recipient', { length: 300 }).notNull(),
+    content: text('content').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('vacation_notices_tenant_idx').on(t.tenantId, t.employeeId, t.year)],
+);
+export type VacationNoticeRow = typeof vacationNotices.$inferSelect;
+
 // E-03: Uebertragsstichtag je Mandant (Default 31.03.).
 export const vacationSettings = pgTable(
   'vacation_settings',

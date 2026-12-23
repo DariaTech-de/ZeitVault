@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { setVacationProfileSchema, vacationSettingsSchema } from '@zeitvault/types';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../common/tenant.guard';
-import type { EmployeeVacationProfileRow } from '../db/schema';
+import type { EmployeeVacationProfileRow, VacationNoticeRow } from '../db/schema';
 import { type VacationSummary, VacationService } from './vacation.service';
 
 const uuidSchema = z.string().uuid();
@@ -49,6 +49,17 @@ export class VacationController {
     const input = vacationSettingsSchema.parse(body);
     await this.vacation.setSettings(input);
     return { carryoverDeadline: input.carryoverDeadline };
+  }
+
+  /**
+   * E-04: Hinweise auf Resturlaub automatisiert versenden (Inbox-Zustellung,
+   * revisionssicherer Nachweis je Hinweis) - nur Administration.
+   */
+  @Post('notices')
+  @Roles('admin')
+  async sendNotices(@Body() body: unknown): Promise<VacationNoticeRow[]> {
+    const { year } = z.object({ year: yearSchema }).parse(body);
+    return this.vacation.sendNotices(year);
   }
 
   /** Platzhalter, damit :employeeId-Varianten nicht mit 'summary' kollidieren. */
