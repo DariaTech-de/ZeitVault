@@ -205,3 +205,17 @@ im passenden Schnitt bearbeitet.
     (= voided_by/voided_at). Falls Auswertungen eine Void-Sicht brauchen,
     wäre sie als VIEW ableitbar (kein Schreibpfad). Bitte AK bestätigen
     oder anpassen.
+
+## Aus Schnitt 8 (2026-12-23)
+
+32. **Unversionierter API-Alias aktiv**: `/api/...` wird übergangsweise
+    identisch zu `/api/v1/...` bedient (J-04, Politik in
+    `docs/api/VERSIONIERUNG.md`). Vor Einführung von v2 muss der Alias
+    abgekündigt und die Nutzung (Logs) geprüft werden.
+
+33. **Arbeitszeitmodell-Zuordnung ohne Historie**: `employees.
+    work_time_model_id` ist eine Stichtagszuordnung; ein Modellwechsel
+    wirkt rückwirkend auf die Soll-/Abweichungs-Annotation des
+    Stundenzettels (die Modell-Gültigkeit `valid_from/to` begrenzt das
+    nur grob). Teil des bekannten Stammdaten-Historie-Themas (Nr. 9/15,
+    26). Die ArbZG-Bewertung ist davon unberührt.
