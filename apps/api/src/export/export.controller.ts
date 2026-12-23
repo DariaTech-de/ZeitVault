@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
+import { listPayrollAdapters } from '@zeitvault/domain';
 import { payrollCategorySchema, setPayrollMappingSchema } from '@zeitvault/types';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -48,8 +49,20 @@ export class ExportController {
   async payroll(
     @Query('from') from: string,
     @Query('to') to: string,
+    // F-02: Exportziel aus der Adapter-Registry (Default: neutrales CSV).
+    @Query('target') target?: string,
   ): Promise<ExportResult & { unmapped: Array<{ category: string; value: number }> }> {
-    return this.exports.runPayroll(isoDateSchema.parse(from), isoDateSchema.parse(to));
+    const parsedTarget = target
+      ? z.string().regex(/^[a-z0-9_]+$/).parse(target)
+      : 'generic_csv';
+    return this.exports.runPayroll(isoDateSchema.parse(from), isoDateSchema.parse(to), parsedTarget);
+  }
+
+  /** F-02: registrierte Exportziele (Adapter). */
+  @Get('payroll-targets')
+  @Roles('admin')
+  async payrollTargets(): Promise<Array<{ id: string; label: string; fileExtension: string }>> {
+    return listPayrollAdapters().map(({ id, label, fileExtension }) => ({ id, label, fileExtension }));
   }
 
   /** C-11: Lohnartenmapping des Mandanten (Kategorie -> Lohnart/Faktor). */

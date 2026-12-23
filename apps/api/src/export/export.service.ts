@@ -12,7 +12,7 @@ import {
   mapToLineItems,
   materializeShift,
   shiftResolution,
-  toPayrollCsv,
+  payrollAdapter,
   totalMinutes,
 } from '@zeitvault/domain';
 import { AuditClient } from '../audit/audit.client';
@@ -347,6 +347,8 @@ export class ExportService {
   async runPayroll(
     from: string,
     to: string,
+    // F-02: Exportziel aus der Adapter-Registry (Default: neutrales CSV).
+    target: string = 'generic_csv',
   ): Promise<ExportResult & { unmapped: Array<{ category: PayrollCategory; value: number }> }> {
     const ctx = this.tenantContext.require();
     const mapping = await this.payrollMappings.getMapping();
@@ -365,7 +367,8 @@ export class ExportService {
       ? await this.retroAggregates(singleMonth, frozen, dataCutoff ?? new Date())
       : [];
     const { items, unmapped } = mapToLineItems([...aggregates, ...retro], mapping);
-    const content = toPayrollCsv(items);
+    const adapter = payrollAdapter(target);
+    const content = adapter.serialize(items, { from, to });
     const sum = checksum(content);
 
     const job = await this.db.transaction(async (tx) => {
@@ -397,7 +400,7 @@ export class ExportService {
       actorId: ctx.userId,
       subjectType: 'export_job',
       subjectId: job.id,
-      payload: { kind: 'payroll_generic', from, to, rowCount: items.length, checksum: sum },
+      payload: { kind: 'payroll_generic', target: adapter.id, from, to, rowCount: items.length, checksum: sum },
     });
 
     return {

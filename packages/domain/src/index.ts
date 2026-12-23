@@ -33,6 +33,7 @@ export * from './surcharge/estg3b';
 export * from './money/money';
 export * from './surcharge/rule-packages';
 export * from './payroll/types';
+export * from './payroll/adapter';
 export * from './payroll/mapping';
 export * from './retention/retention';
 export * from './eau/eau';

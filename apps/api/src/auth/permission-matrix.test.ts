@@ -104,6 +104,7 @@ const EXPECTED: Record<string, string> = {
   'GET /eau/requests': 'admin,manager',
   'POST /exports/gobd': 'admin,auditor,manager',
   'POST /exports/payroll': 'admin',
+  'GET /exports/payroll-targets': 'admin',
   'POST /exports/accruals': 'admin',
   'GET /exports/payroll-mapping': 'admin,manager',
   'PUT /exports/payroll-mapping': 'admin',
