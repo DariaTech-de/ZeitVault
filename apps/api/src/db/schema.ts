@@ -56,6 +56,9 @@ export const employees = pgTable(
      * Optional - ohne Grundlohn nur Zuschlagsminuten, keine Betraege.
      */
     hourlyBaseWageCents: integer('hourly_base_wage_cents'),
+    /** E-02: Ein-/Austritt fuer die Urlaubs-Zwoelftelung (Migration 0035). */
+    hiredAt: date('hired_at'),
+    leftAt: date('left_at'),
     // OIDC-Subject (sub) des verknüpften Nutzers; /me löst darüber den
     // Mitarbeiter des angemeldeten Tokens auf.
     externalId: varchar('external_id', { length: 128 }),
@@ -508,6 +511,36 @@ export const absenceType = pgEnum('absence_type', [
   'care_leave',
   'employment_ban',
 ]);
+
+// E-01/E-02: Wochenverteilung + vertragliche Urlaubsbasis mit Gueltigkeit.
+export const employeeVacationProfiles = pgTable(
+  'employee_vacation_profiles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    employeeId: uuid('employee_id').notNull(),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    workdaysPerWeek: integer('workdays_per_week').notNull(),
+    baseWerktage: integer('base_werktage').notNull().default(24),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('employee_vacation_profiles_tenant_idx').on(t.tenantId, t.employeeId, t.validFrom)],
+);
+export type EmployeeVacationProfileRow = typeof employeeVacationProfiles.$inferSelect;
+
+// E-03: Uebertragsstichtag je Mandant (Default 31.03.).
+export const vacationSettings = pgTable(
+  'vacation_settings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    carryoverDeadline: varchar('carryover_deadline', { length: 5 }).notNull().default('03-31'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('vacation_settings_tenant_uq').on(t.tenantId)],
+);
+export type VacationSettingsRow = typeof vacationSettings.$inferSelect;
 
 // E-07: Flags je Abwesenheitsart (Defaults: domain type-policy.ts).
 export const absenceTypeConfigs = pgTable(

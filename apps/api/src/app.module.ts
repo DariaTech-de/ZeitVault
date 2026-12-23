@@ -22,6 +22,7 @@ import { TimeModule } from './time/time.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RulesModule } from './rules/rules.module';
 import { PeriodModule } from './period/period.module';
+import { VacationModule } from './vacation/vacation.module';
 import { WorkLocationModule } from './work-location/work-location.module';
 import { WorkTimeModule } from './work-time/work-time.module';
 
@@ -55,6 +56,7 @@ import { WorkTimeModule } from './work-time/work-time.module';
     WorkLocationModule,
     RulesModule,
     PeriodModule,
+    VacationModule,
     NotificationsModule,
   ],
 })

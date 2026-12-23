@@ -19,5 +19,8 @@ export const createEmployeeSchema = z.object({
    * ohne Grundlohn werden Zuschlagsminuten ausgewiesen, aber keine Betraege.
    */
   hourlyBaseWageCents: z.number().int().nonnegative().optional(),
+  /** E-02: Eintritt/Austritt fuer die Urlaubs-Zwoelftelung. */
+  hiredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  leftAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export type CreateEmployee = z.infer<typeof createEmployeeSchema>;

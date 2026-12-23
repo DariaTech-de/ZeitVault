@@ -145,6 +145,8 @@ export class AdminService {
           externalId: input.externalId ?? null,
           birthDate: input.birthDate ?? null,
           hourlyBaseWageCents: input.hourlyBaseWageCents ?? null,
+          hiredAt: input.hiredAt ?? null,
+          leftAt: input.leftAt ?? null,
           status: 'active',
         })
         .returning();

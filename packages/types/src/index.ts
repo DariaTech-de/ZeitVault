@@ -6,6 +6,7 @@ export * from './sync';
 export * from './work-time';
 export * from './audit-event';
 export * from './absence';
+export * from './vacation';
 export * from './account';
 export * from './surcharge';
 export * from './payroll';
