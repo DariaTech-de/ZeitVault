@@ -17,11 +17,13 @@ import {
 } from '@zeitvault/domain';
 import { AuditClient } from '../audit/audit.client';
 import { TenantContextService } from '../common/tenant-context.service';
+import { mergeAbsencePolicies } from '../absence/absence-policy.service';
 import {
   type ExportJobRow,
   type PayrollPeriodRow,
   type StampEventRow,
   absenceRequests,
+  absenceTypeConfigs,
   employees,
   exportJobs,
   payrollPeriods,
@@ -36,11 +38,16 @@ import { closeOverCorrections, stampCorrectorFetcher } from '../stamping/event-w
 import { WorkLocationService } from '../work-location/work-location.service';
 import { type GobdRecord, checksum, serializeGobd } from './export.serialize';
 
-const ABSENCE_CATEGORY: Record<string, PayrollCategory> = {
-  vacation: 'vacation',
-  sick: 'sick',
-  special: 'special',
-};
+/**
+ * E-07: Abrechnungskategorie je Abwesenheitsart - Urlaub/Krankheit behalten
+ * ihre eigene Kategorie, alle uebrigen BEZAHLTEN Arten laufen unter
+ * 'special'; UNBEZAHLTE Arten (paid=false, z. B. Elternzeit) erzeugen
+ * keine Entgeltfortzahlungs-Zeile.
+ */
+function absenceCategoryFor(type: string): PayrollCategory {
+  if (type === 'vacation' || type === 'sick') return type;
+  return 'special';
+}
 
 function toStampEvent(row: StampEventRow): StampEvent {
   return {
@@ -288,7 +295,7 @@ export class ExportService {
       new Date(`${to}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000 + PAD_MS,
     );
 
-    const { emps, stamps, absences, frozen } = await this.db.transaction(async (tx) => {
+    const { emps, stamps, absences, frozen, absencePolicies } = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       const empRows = await tx.select().from(employees).where(eq(employees.tenantId, ctx.tenantId));
       const periodRows = await tx
@@ -325,6 +332,10 @@ export class ExportService {
         .where(
           and(eq(absenceRequests.tenantId, ctx.tenantId), eq(absenceRequests.status, 'approved')),
         );
+      const policyRows = await tx
+        .select()
+        .from(absenceTypeConfigs)
+        .where(eq(absenceTypeConfigs.tenantId, ctx.tenantId));
       const cappedAbsences = absenceRows.filter((a) => {
         const decidedAt = a.decidedAt ?? a.createdAt;
         if (capAll) return decidedAt.getTime() <= capAll.getTime();
@@ -332,7 +343,13 @@ export class ExportService {
         const cutoff = cutoffs.get(clampedFrom.slice(0, 7));
         return !cutoff || decidedAt.getTime() <= cutoff.getTime();
       });
-      return { emps: empRows, stamps: stampRows, absences: cappedAbsences, frozen: periodRows };
+      return {
+        emps: empRows,
+        stamps: stampRows,
+        absences: cappedAbsences,
+        frozen: periodRows,
+        absencePolicies: mergeAbsencePolicies(policyRows),
+      };
     });
 
     const personnel = new Map(emps.map((e) => [e.id, e.personnelNumber]));
@@ -421,9 +438,12 @@ export class ExportService {
       const fromDate = a.fromDate > from ? a.fromDate : from;
       const toDate = a.toDate < to ? a.toDate : to;
       if (fromDate > toDate) continue;
+      // E-07: unbezahlte Arten (paid=false) erzeugen keine
+      // Entgeltfortzahlungs-Zeile im Lohnexport.
+      const policy = absencePolicies.get(a.type as Parameters<typeof absencePolicies.get>[0]);
+      if (!policy || !policy.paid) continue;
       const days = countWorkingDays(fromDate, toDate, () => false);
-      const category = ABSENCE_CATEGORY[a.type];
-      if (!category) continue;
+      const category = absenceCategoryFor(a.type);
       const key = `${a.employeeId}|${category}`;
       absenceDays.set(key, (absenceDays.get(key) ?? 0) + days);
     }

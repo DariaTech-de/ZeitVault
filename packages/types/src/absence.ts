@@ -1,7 +1,16 @@
 import { z } from 'zod';
 import { uuidSchema } from './common';
 
-export const absenceTypeSchema = z.enum(['vacation', 'sick', 'special']);
+export const absenceTypeSchema = z.enum([
+  'vacation',
+  'sick',
+  'special',
+  // E-07: eigene Arten mit konfigurierbaren Flags (reduces_vacation/paid/sv_relevant).
+  'maternity_protection',
+  'parental_leave',
+  'care_leave',
+  'employment_ban',
+]);
 export type AbsenceType = z.infer<typeof absenceTypeSchema>;
 
 export const absenceStatusSchema = z.enum(['requested', 'approved', 'rejected', 'cancelled']);
@@ -29,3 +38,13 @@ export const absenceDecisionSchema = z.object({
   note: z.string().max(500).optional(),
 });
 export type AbsenceDecision = z.infer<typeof absenceDecisionSchema>;
+
+
+/** E-07: Pflege der Flags einer Abwesenheitsart (mandantenweit). */
+export const absenceTypeConfigSchema = z.object({
+  type: absenceTypeSchema,
+  reducesVacation: z.boolean(),
+  paid: z.boolean(),
+  svRelevant: z.boolean(),
+});
+export type AbsenceTypeConfigInput = z.infer<typeof absenceTypeConfigSchema>;

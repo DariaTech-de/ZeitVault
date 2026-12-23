@@ -498,7 +498,35 @@ export const stampFlags = pgTable(
 );
 export type StampFlagRow = typeof stampFlags.$inferSelect;
 
-export const absenceType = pgEnum('absence_type', ['vacation', 'sick', 'special']);
+export const absenceType = pgEnum('absence_type', [
+  'vacation',
+  'sick',
+  'special',
+  // E-07 (Migration 0034): eigene Arten mit konfigurierbaren Flags.
+  'maternity_protection',
+  'parental_leave',
+  'care_leave',
+  'employment_ban',
+]);
+
+// E-07: Flags je Abwesenheitsart (Defaults: domain type-policy.ts).
+export const absenceTypeConfigs = pgTable(
+  'absence_type_configs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    type: absenceType('type').notNull(),
+    reducesVacation: boolean('reduces_vacation').notNull(),
+    paid: boolean('paid').notNull(),
+    svRelevant: boolean('sv_relevant').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('absence_type_configs_tenant_idx').on(t.tenantId),
+    uniqueIndex('absence_type_configs_tenant_type_uq').on(t.tenantId, t.type),
+  ],
+);
+export type AbsenceTypeConfigRow = typeof absenceTypeConfigs.$inferSelect;
 export const absenceStatus = pgEnum('absence_status', [
   'requested',
   'approved',

@@ -41,6 +41,12 @@ export interface VacationEntitlementInput {
   hiredAt?: string | null;
   /** Austritt (ISO, letzter Beschaeftigungstag) oder null/weggelassen (E-02). */
   leftAt?: string | null;
+  /**
+   * E-07: Kuerzung um 1/12 je vollem Kalendermonat einer kuerzenden
+   * Abwesenheit (reduces_vacation-Flag; Mechanik wie Paragraf 17 BEEG /
+   * Paragraf 4 Abs. 4 PflegeZG). 0..12.
+   */
+  reductionTwelfths?: number;
 }
 
 export interface VacationEntitlement {
@@ -195,14 +201,25 @@ export function computeVacationEntitlement(input: VacationEntitlementInput): Vac
     twelfths = fullEmploymentMonths(windowFrom, windowTo);
   }
 
+  const reduction = input.reductionTwelfths ?? 0;
+  if (!Number.isInteger(reduction) || reduction < 0 || reduction > 12) {
+    throw new Error(`reductionTwelfths muss eine Ganzzahl 0..12 sein: ${reduction}.`);
+  }
+
   if (twelfths === null) {
-    // Voller Anspruch: EINE kaufmaennische Rundung auf Hundertstel-Tage.
-    const hundredths = Math.round((numerator * 100) / (6 * windowDays));
+    // Voller Anspruch abzueglich E-07-Kuerzung: EINE kaufmaennische Rundung
+    // auf Hundertstel-Tage (Zaehler bleibt Ganzzahl).
+    const hundredths = Math.max(
+      0,
+      Math.round((numerator * 100 * (12 - reduction)) / (6 * windowDays * 12)),
+    );
     return { days: hundredths / 100, method: 'full' };
   }
 
-  // Zwoelftelung: eine Rundung auf Hundertstel, dann Paragraf 5 Abs. 2.
-  let hundredths = Math.round((numerator * 100 * twelfths) / (6 * windowDays * 12));
+  // Zwoelftelung (ggf. zusaetzlich E-07-Kuerzung): eine Rundung auf
+  // Hundertstel, dann Paragraf 5 Abs. 2.
+  const effectiveTwelfths = Math.max(0, twelfths - reduction);
+  let hundredths = Math.round((numerator * 100 * effectiveTwelfths) / (6 * windowDays * 12));
   if (hundredths % 100 >= 50) {
     hundredths = (Math.floor(hundredths / 100) + 1) * 100;
   }

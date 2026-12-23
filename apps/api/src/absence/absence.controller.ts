@@ -1,10 +1,11 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { absenceDecisionSchema, createAbsenceRequestSchema } from '@zeitvault/types';
+import { absenceDecisionSchema, absenceTypeConfigSchema, createAbsenceRequestSchema } from '@zeitvault/types';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../common/tenant.guard';
 import type { AbsenceRequestRow } from '../db/schema';
+import { type EffectiveAbsenceTypePolicy, AbsencePolicyService } from './absence-policy.service';
 import { AbsenceService } from './absence.service';
 
 @ApiTags('Abwesenheiten')
@@ -12,7 +13,23 @@ import { AbsenceService } from './absence.service';
 @UseGuards(TenantGuard, RolesGuard)
 @Controller('absences')
 export class AbsenceController {
-  constructor(private readonly absence: AbsenceService) {}
+  constructor(
+    private readonly absence: AbsenceService,
+    private readonly policies: AbsencePolicyService,
+  ) {}
+
+  /** E-07: Abwesenheitsarten mit wirksamen Flags (Default oder Override). */
+  @Get('types')
+  async listTypes(): Promise<EffectiveAbsenceTypePolicy[]> {
+    return this.policies.list();
+  }
+
+  /** E-07: Flags einer Art mandantenweit setzen (nur Administration). */
+  @Post('types')
+  @Roles('admin')
+  async setType(@Body() body: unknown): Promise<EffectiveAbsenceTypePolicy> {
+    return this.policies.set(absenceTypeConfigSchema.parse(body));
+  }
 
   /** Abwesenheitsantrag stellen. */
   @Post()

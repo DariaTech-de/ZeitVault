@@ -143,3 +143,27 @@ describe('E-02: Ein-/Austritt (Zwoelftelung, Wartezeit, Aufrundung)', () => {
     ).not.toThrow();
   });
 });
+
+// E-07: Arten wie Elternzeit/Pflegezeit koennen den Urlaubsanspruch kuerzen
+// (reduces_vacation-Flag; Kuerzung 1/12 je vollem Kalendermonat, Mechanik wie
+// Paragraf 17 BEEG bzw. Paragraf 4 Abs. 4 PflegeZG - ersetzt keine
+// Rechtsberatung).
+describe('E-07: Anspruchskuerzung um Zwoelftel je vollem Abwesenheitsmonat', () => {
+  it('4 volle Elternzeit-Monate kuerzen 20 Tage um 4/12 -> 13,33', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      distributions: [{ from: '2026-01-01', to: null, workdaysPerWeek: 5 }],
+      reductionTwelfths: 4,
+    });
+    expect(r.days).toBe(13.33);
+  });
+
+  it('Kuerzung unter 0 ist unmoeglich; 12/12 -> 0', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      distributions: [{ from: '2026-01-01', to: null, workdaysPerWeek: 5 }],
+      reductionTwelfths: 12,
+    });
+    expect(r.days).toBe(0);
+  });
+});
