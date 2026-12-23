@@ -123,3 +123,53 @@ im passenden Schnitt bearbeitet.
     Zeitpunkt-Historie (Einsatzort-Default/active, Geburtsdatum,
     Gruppen-Mitgliedschaften ohne Anlagezeitpunkt) - der archivierte
     Exportinhalt (F-05) bleibt dafuer der Byte-Anker.
+
+## Aus Schnitt 6 (2026-12-23)
+
+20. **Urlaubsabzug zählt tagesmengenbasiert, nicht wochentag-genau**: Der
+    Abzug genommener Urlaubstage (`working-days.ts`) zählt Mo–Fr; das
+    Anspruchsmodell (E-01) rechnet dagegen mit individuellen Arbeitstagen
+    je Woche. Bei Verteilungen ungleich Mo–Fr (z. B. 4-Tage-Woche Di–Fr
+    oder Samstagsarbeit) weicht der Abzug vom tatsächlichen Dienstplan ab.
+    Sauber wäre ein wochentag-genaues Verteilungsmodell je Profil
+    (welche Wochentage sind Arbeitstage). Gleiches gilt für die
+    E-05-Nachgewährung, die dieselbe Tagesmenge nutzt.
+
+21. **`paid`-Flag der Abwesenheitsarten vereinfacht das EFZG-Fenster**:
+    Krankheit ist pauschal „bezahlt" konfiguriert; die 6-Wochen-Grenze der
+    Entgeltfortzahlung (§ 3 EFZG) und der Übergang zum Krankengeld sind
+    nicht abgebildet. Für den Lohnexport ist das heute nur eine
+    Kategorie-Frage (sick-Spalte), die Fristverfolgung fehlt.
+
+22. **Kürzungs-Defaults Elternzeit/Pflegezeit sind ausgeübtes
+    Gestaltungsrecht**: § 17 Abs. 1 BEEG erlaubt die Zwölftel-Kürzung,
+    erzwingt sie nicht; Default ist „kürzt" (konfigurierbar je Mandant,
+    `absence_type_configs`). Produktentscheidung dokumentieren; ersetzt
+    keine Rechtsberatung.
+
+23. **E-05-Attest ist ein Flag, keine eAU-Kopplung**: Die Nachgewährung
+    verlangt `certificate=true` am Antrag; eine automatische Übernahme aus
+    dem eAU-Abruf (E-06) ist nicht verdrahtet.
+
+24. **I-01-Tagessatz ist eine vereinfachte Bewertung**: Stundensatz x
+    vertragliche Wochenminuten / Urlaubs-Arbeitstage. Der
+    Referenzzeitraum des § 11 BUrlG (13 Wochen, inkl. Zuschläge/
+    variabler Bestandteile) und Rückstellungszinsen/§ 253 HGB sind nicht
+    abgebildet - als Bewertungsbasis gekennzeichnet, ersetzt keine
+    Steuerberatung.
+
+25. **H-01 unterdrückt Dashboards, nicht alle Reports**: Die
+    k-Anonymität greift im Admin-Dashboard; personenscharfe
+    COMPLIANCE-Reports (ArbZG-Verstöße, Erfassungslücken) bleiben bewusst
+    verfügbar (gesetzliche Pflichtauswertung). Timesheet/Zuschläge sind
+    rollenbeschränkt, aber nicht flag-gekoppelt - bei strengen
+    Betriebsvereinbarungen nachschärfen.
+
+26. **Orgeinheits-Zuordnung ohne Historie**: `employees.org_unit_id` ist
+    eine Stichtagszuordnung; der Verstoßreport filtert nach HEUTIGER
+    Einheit, nicht nach der Einheit zum Verstoßzeitpunkt. Teil des
+    bekannten Stammdaten-Historie-Themas (Nr. 9/15).
+
+27. **auditor-Rolle existiert, H-03 (Betriebsrats-Sicht) weiter offen**:
+    Eine BR-Rolle mit aggregiertem Lesezugriff (k ≥ 5) wäre auf derselben
+    Matrix-Grundlage (H-02) klein umsetzbar.
