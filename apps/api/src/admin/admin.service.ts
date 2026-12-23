@@ -2,6 +2,7 @@ import { ConflictException, Inject, Injectable, NotFoundException } from '@nestj
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { CreateEmployee } from '@zeitvault/types';
 import { AuditClient } from '../audit/audit.client';
+import { auditDiff } from '../audit/audit-diff';
 import { TenantContextService } from '../common/tenant-context.service';
 import { type EmployeeRow, employeePhotos, employees,
   orgUnits,
@@ -165,6 +166,58 @@ export class AdminService {
       subjectId: row.id,
       payload: { personnelNumber: row.personnelNumber },
     });
+    return row;
+  }
+
+  /**
+   * G-01: Aenderung lohnrelevanter Stammdaten - auditiert mit ALT->NEU-Diff
+   * (employee.update). Ohne tatsaechliche Wertaenderung entsteht KEIN Event.
+   * Die Personalnummer ist bewusst nicht aenderbar (stabiler Export-Anker).
+   */
+  async updateEmployee(
+    employeeId: string,
+    input: {
+      displayName?: string;
+      hourlyBaseWageCents?: number | null;
+      nightWorker?: boolean;
+      birthDate?: string | null;
+      hiredAt?: string | null;
+      leftAt?: string | null;
+    },
+  ): Promise<EmployeeRow> {
+    const ctx = this.tenantContext.require();
+    const { row, changed } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const current = (
+        await tx
+          .select()
+          .from(employees)
+          .where(and(eq(employees.tenantId, ctx.tenantId), eq(employees.id, employeeId)))
+      )[0];
+      if (!current) throw new NotFoundException('Mitarbeitender nicht gefunden.');
+      const changed = auditDiff(
+        current as unknown as Record<string, unknown>,
+        input as Record<string, unknown>,
+        ['displayName', 'hourlyBaseWageCents', 'nightWorker', 'birthDate', 'hiredAt', 'leftAt'],
+      );
+      if (Object.keys(changed).length === 0) return { row: current, changed };
+      const updated = await tx
+        .update(employees)
+        .set(Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, v.new])))
+        .where(and(eq(employees.tenantId, ctx.tenantId), eq(employees.id, employeeId)))
+        .returning();
+      return { row: updated[0]!, changed };
+    });
+    if (Object.keys(changed).length > 0) {
+      await this.audit.append({
+        tenantId: ctx.tenantId,
+        action: 'employee.update',
+        actorId: ctx.userId,
+        subjectType: 'employee',
+        subjectId: employeeId,
+        payload: { changed },
+      });
+    }
     return row;
   }
 

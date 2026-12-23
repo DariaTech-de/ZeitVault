@@ -92,6 +92,7 @@ const EXPECTED: Record<string, string> = {
   'GET /admin/dashboard': 'admin,manager',
   'GET /admin/employees': 'admin',
   'POST /admin/employees': 'admin',
+  'PUT /admin/employees/:id': 'admin',
   'PUT /admin/employees/:id/photo': 'admin',
   'GET /admin/employees/:id/photo': 'admin,manager',
   'DELETE /admin/employees/:id/photo': 'admin',

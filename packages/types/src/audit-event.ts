@@ -39,6 +39,7 @@ export const auditActionSchema = z.enum([
   'absence.delegation_set',
   'absence.delegation_revoked',
   'escalation.run',
+  'employee.update',
   'retention.block',
   'retention.anonymize',
   'retention.purge',

@@ -105,6 +105,23 @@ export class AdminController {
   }
 
   /** Anzeigefoto eines Mitarbeitenden setzen/ersetzen (Base64-Upload). */
+  /** G-01: Stammdaten-Aenderung mit alt->neu-Diff im Audit-Trail. */
+  @Put('employees/:id')
+  @Roles('admin')
+  async updateEmployee(@Param('id') id: string, @Body() body: unknown): Promise<EmployeeRow> {
+    const input = z
+      .object({
+        displayName: z.string().min(1).max(200).optional(),
+        hourlyBaseWageCents: z.number().int().min(0).nullable().optional(),
+        nightWorker: z.boolean().optional(),
+        birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        hiredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        leftAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      })
+      .parse(body);
+    return this.admin.updateEmployee(uuidSchema.parse(id), input);
+  }
+
   @Put('employees/:id/photo')
   @Roles('admin')
   async setPhoto(@Param('id') id: string, @Body() body: unknown): Promise<{ ok: true }> {
