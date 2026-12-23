@@ -18,7 +18,7 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantContextService } from '../common/tenant-context.service';
 import { TenantGuard } from '../common/tenant.guard';
-import type { EmployeeRow } from '../db/schema';
+import type { EmployeeRow, OrgUnitRow } from '../db/schema';
 import { decodePhotoUpload } from '../media/photo';
 import { AdminService, type EmployeeSummary } from './admin.service';
 import { type AnalyticsSettings, AnalyticsSettingsService } from './analytics-settings.service';
@@ -61,6 +61,27 @@ export class AdminController {
   async setAnalyticsSettings(@Body() body: unknown): Promise<AnalyticsSettings> {
     const input = z.object({ individualEvaluation: z.boolean() }).parse(body);
     return this.analytics.set(input);
+  }
+
+  /** I-02: Organisationseinheiten (Report-Filter). */
+  @Get('org-units')
+  @Roles('admin', 'manager')
+  async orgUnits(): Promise<OrgUnitRow[]> {
+    return this.admin.listOrgUnits();
+  }
+
+  @Post('org-units')
+  @Roles('admin')
+  async createOrgUnit(@Body() body: unknown): Promise<OrgUnitRow> {
+    const input = z.object({ name: z.string().min(1).max(200) }).parse(body);
+    return this.admin.createOrgUnit(input);
+  }
+
+  @Put('employees/:id/org-unit')
+  @Roles('admin')
+  async assignOrgUnit(@Param('id') id: string, @Body() body: unknown): Promise<void> {
+    const input = z.object({ orgUnitId: z.string().uuid().nullable() }).parse(body);
+    return this.admin.assignOrgUnit(uuidSchema.parse(id), input.orgUnitId);
   }
 
   @Get('dashboard')

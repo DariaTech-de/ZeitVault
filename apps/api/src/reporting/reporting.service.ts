@@ -256,9 +256,14 @@ export class ReportingService {
   }
 
   /** Verstoßreport: alle Tage mit ArbZG-Befunden je Mitarbeitenden im Zeitraum. */
-  async violations(from: string, to: string): Promise<ViolationEntry[]> {
+  async violations(
+    from: string,
+    to: string,
+    // I-02: Filter nach Organisationseinheit und Verstossart (Finding-Code).
+    filter?: { orgUnitId?: string; code?: string },
+  ): Promise<ViolationEntry[]> {
     const ctx = this.tenantContext.require();
-    const { rows, names } = await this.db.transaction(async (tx) => {
+    const { rows, names, allowedIds } = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       const base = await tx
         .select()
@@ -271,7 +276,15 @@ export class ReportingService {
         .select()
         .from(employees)
         .where(eq(employees.tenantId, ctx.tenantId));
-      return { rows: stamps, names: new Map(emps.map((e) => [e.id, e.displayName])) };
+      // I-02: Orgeinheits-Filter wirkt ueber die Zuordnung der Mitarbeitenden.
+      const allowed = filter?.orgUnitId
+        ? new Set(emps.filter((e) => e.orgUnitId === filter.orgUnitId).map((e) => e.id))
+        : null;
+      return {
+        rows: stamps,
+        names: new Map(emps.map((e) => [e.id, e.displayName])),
+        allowedIds: allowed,
+      };
     });
 
     const byEmployee = new Map<string, StampEventRow[]>();
@@ -291,13 +304,18 @@ export class ReportingService {
       // (z. B. Import-/Testartefakte) gehoeren nicht in den Verstoszreport und
       // wuerden sonst als rohe UUID erscheinen.
       if (!displayName) continue;
+      if (allowedIds && !allowedIds.has(employeeId)) continue;
       const packageFor = this.rules.buildResolver(
         this.rules.sourcesFor(activeRuleSets, employeeId, memberships),
         birthDates.get(employeeId) ?? null,
       );
       for (const day of await this.aggregateDays(employeeId, empRows, from, to, packageFor)) {
-        if (day.findings.length > 0) {
-          entries.push({ employeeId, displayName, date: day.date, findings: day.findings });
+        // I-02: Verstossart-Filter (Finding-Code).
+        const findings = filter?.code
+          ? day.findings.filter((f) => f.code === filter.code)
+          : day.findings;
+        if (findings.length > 0) {
+          entries.push({ employeeId, displayName, date: day.date, findings });
         }
       }
       // B-03 (§ 5 Abs. 2): verkuerzte Ruhezeiten brauchen ihren 12-h-Ausgleich
@@ -310,6 +328,7 @@ export class ReportingService {
         new Date(),
       ).filter((r) => r.date >= from && r.date <= to);
       for (const r of restFindings) {
+        if (filter?.code && r.finding.code !== filter.code) continue;
         entries.push({ employeeId, displayName, date: r.date, findings: [r.finding] });
       }
     }

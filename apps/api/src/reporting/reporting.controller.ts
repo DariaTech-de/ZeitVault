@@ -45,8 +45,18 @@ export class ReportingController {
   /** Verstoßreport ueber alle Mitarbeitenden (nur Vorgesetzte/Administration). */
   @Get('violations')
   @Roles('manager', 'admin', 'auditor')
-  async violations(@Query('from') from: string, @Query('to') to: string): Promise<ViolationEntry[]> {
-    return this.reporting.violations(isoDateSchema.parse(from), isoDateSchema.parse(to));
+  async violations(
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('orgUnitId') orgUnitId?: string,
+    @Query('code') code?: string,
+  ): Promise<ViolationEntry[]> {
+    // I-02: optionale Filter nach Organisationseinheit und Verstossart.
+    const filter = {
+      orgUnitId: orgUnitId ? z.string().uuid().parse(orgUnitId) : undefined,
+      code: code ? z.string().regex(/^[A-Z_]+$/).parse(code) : undefined,
+    };
+    return this.reporting.violations(isoDateSchema.parse(from), isoDateSchema.parse(to), filter);
   }
 
   /** Saldenliste aller Mitarbeitenden (nur Vorgesetzte/Administration). */

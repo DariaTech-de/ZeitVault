@@ -58,6 +58,8 @@ export const employees = pgTable(
     hourlyBaseWageCents: integer('hourly_base_wage_cents'),
     /** E-02: Ein-/Austritt fuer die Urlaubs-Zwoelftelung (Migration 0035). */
     hiredAt: date('hired_at'),
+  // I-02: optionale Organisationseinheit (Report-Filter).
+  orgUnitId: uuid('org_unit_id'),
     leftAt: date('left_at'),
     // OIDC-Subject (sub) des verknüpften Nutzers; /me löst darüber den
     // Mitarbeiter des angemeldeten Tokens auf.
@@ -558,6 +560,19 @@ export const vacationSettings = pgTable(
   (t) => [uniqueIndex('vacation_settings_tenant_uq').on(t.tenantId)],
 );
 export type VacationSettingsRow = typeof vacationSettings.$inferSelect;
+
+// I-02: Organisationseinheiten (Report-Filter).
+export const orgUnits = pgTable(
+  'org_units',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    name: varchar('name', { length: 200 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('org_units_tenant_name_uq').on(t.tenantId, t.name)],
+);
+export type OrgUnitRow = typeof orgUnits.$inferSelect;
 
 // H-01: Auswertungsverbot je Mandant (BetrVG Paragraf 87 Abs. 1 Nr. 6).
 export const analyticsSettings = pgTable(

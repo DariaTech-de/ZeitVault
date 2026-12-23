@@ -3,7 +3,10 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import type { CreateEmployee } from '@zeitvault/types';
 import { AuditClient } from '../audit/audit.client';
 import { TenantContextService } from '../common/tenant-context.service';
-import { type EmployeeRow, employeePhotos, employees } from '../db/schema';
+import { type EmployeeRow, employeePhotos, employees,
+  orgUnits,
+  type OrgUnitRow,
+} from '../db/schema';
 import { DB, type Database } from '../db/tokens';
 import { LicensingService } from '../licensing/licensing.service';
 
@@ -163,5 +166,62 @@ export class AdminService {
       payload: { personnelNumber: row.personnelNumber },
     });
     return row;
+  }
+
+  /** I-02: Organisationseinheit anlegen (Report-Filter). */
+  async createOrgUnit(input: { name: string }): Promise<OrgUnitRow> {
+    const ctx = this.tenantContext.require();
+    const rows = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      return tx
+        .insert(orgUnits)
+        .values({ tenantId: ctx.tenantId, name: input.name })
+        .returning();
+    });
+    const row = rows[0];
+    if (!row) throw new Error('Organisationseinheit konnte nicht angelegt werden.');
+    await this.audit.append({
+      tenantId: ctx.tenantId,
+      action: 'org_unit.create',
+      actorId: ctx.userId,
+      subjectType: 'org_unit',
+      subjectId: row.id,
+      payload: { name: input.name },
+    });
+    return row;
+  }
+
+  async listOrgUnits(): Promise<OrgUnitRow[]> {
+    const ctx = this.tenantContext.require();
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      return tx
+        .select()
+        .from(orgUnits)
+        .where(eq(orgUnits.tenantId, ctx.tenantId))
+        .orderBy(asc(orgUnits.name));
+    });
+  }
+
+  /** I-02: Mitarbeitenden einer Organisationseinheit zuordnen (null = keine). */
+  async assignOrgUnit(employeeId: string, orgUnitId: string | null): Promise<void> {
+    const ctx = this.tenantContext.require();
+    const updated = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      return tx
+        .update(employees)
+        .set({ orgUnitId })
+        .where(and(eq(employees.tenantId, ctx.tenantId), eq(employees.id, employeeId)))
+        .returning();
+    });
+    if (!updated[0]) throw new NotFoundException('Mitarbeitender nicht gefunden.');
+    await this.audit.append({
+      tenantId: ctx.tenantId,
+      action: 'employee.org_unit_assign',
+      actorId: ctx.userId,
+      subjectType: 'employee',
+      subjectId: employeeId,
+      payload: { orgUnitId: orgUnitId ?? 'none' },
+    });
   }
 }
