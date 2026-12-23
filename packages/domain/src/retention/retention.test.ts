@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deletionDueDate, isDeletionDue, pseudonymize } from './retention';
+import { deletionDueDate, isDeletionDue, pseudonymize, resolveRetentionForCategories } from './retention';
 
 describe('deletionDueDate', () => {
   it('GoBD: 10 Jahre auf den Jahresletzten', () => {
@@ -30,5 +30,29 @@ describe('pseudonymize', () => {
     expect(a).toEqual(b);
     expect(a.displayName).toBe('Gesperrt (A11DFBF3)');
     expect(a.personnelNumber).toBe('ANON-A11DFBF3');
+  });
+});
+
+// G-03: Retention-Policy PRO DATENART; der Loeschjob respektiert die
+// LAENGSTE zutreffende Frist (2 Jahre MiLoG-Aufzeichnungen, 6 Jahre
+// Lohnkonto Paragraf 41 EStG, laengere Fristen aus AO/HGB).
+describe('G-03: Fristen pro Datenart, laengste Frist gewinnt', () => {
+  it('MiLoG-Klasse: 2 Jahre ab Jahresende', () => {
+    expect(deletionDueDate('2026-05-10', 'milog_2y')).toBe('2028-12-31');
+  });
+
+  it('Arbeitszeitnachweise tragen MiLoG UND Lohnkonto-Frist - 6 Jahre gewinnen', () => {
+    const resolved = resolveRetentionForCategories('2026-05-10', ['working_time_records']);
+    expect(resolved.retentionClass).toBe('payroll_6y');
+    expect(resolved.deletionDueDate).toBe('2032-12-31');
+  });
+
+  it('ueber mehrere Datenarten gewinnt die laengste Frist (AO/HGB 10 Jahre)', () => {
+    const resolved = resolveRetentionForCategories('2026-05-10', [
+      'working_time_records',
+      'accounting_documents',
+    ]);
+    expect(resolved.retentionClass).toBe('gobd_10y');
+    expect(resolved.deletionDueDate).toBe('2036-12-31');
   });
 });

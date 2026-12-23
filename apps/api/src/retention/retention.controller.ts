@@ -22,7 +22,7 @@ export class RetentionController {
   @Roles('admin')
   async block(@Param('id') id: string, @Body() body: unknown): Promise<EmployeeRow> {
     const input = blockEmployeeSchema.parse(body ?? {});
-    return this.retention.block(uuidSchema.parse(id), input.retentionClass, input.reason);
+    return this.retention.block(uuidSchema.parse(id), input.retentionClass, input.reason, input.dataCategories);
   }
 
   /** Personenbezogene Stammdaten pseudonymisieren (DSGVO). */

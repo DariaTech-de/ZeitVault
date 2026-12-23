@@ -1,10 +1,12 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, lte, sql } from 'drizzle-orm';
 import {
+  type DataCategory,
   type RetentionClass,
   deletionDueDate,
   isDeletionDue,
   pseudonymize,
+  resolveRetentionForCategories,
 } from '@zeitvault/domain';
 import { AuditClient } from '../audit/audit.client';
 import { TenantContextService } from '../common/tenant-context.service';
@@ -38,8 +40,15 @@ export class RetentionService {
     employeeId: string,
     retentionClass: RetentionClass,
     reason?: string,
+    dataCategories?: readonly DataCategory[],
   ): Promise<EmployeeRow> {
     const ctx = this.tenantContext.require();
+    // G-03: Sind Datenarten angegeben, bestimmt die LAENGSTE zutreffende
+    // Frist Klasse und Loeschdatum (Policy pro Datenart).
+    if (dataCategories && dataCategories.length > 0) {
+      const resolved = resolveRetentionForCategories(todayIso(), dataCategories);
+      retentionClass = resolved.retentionClass;
+    }
     const due = deletionDueDate(todayIso(), retentionClass);
     const row = await this.update(employeeId, {
       status: 'blocked',
@@ -53,7 +62,12 @@ export class RetentionService {
       actorId: ctx.userId,
       subjectType: 'employee',
       subjectId: employeeId,
-      payload: { retentionClass, deletionDueDate: due, ...(reason ? { reason } : {}) },
+      payload: {
+        retentionClass,
+        deletionDueDate: due,
+        ...(dataCategories?.length ? { dataCategories: dataCategories.join(',') } : {}),
+        ...(reason ? { reason } : {}),
+      },
     });
     return row;
   }

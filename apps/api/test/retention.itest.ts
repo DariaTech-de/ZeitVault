@@ -78,3 +78,29 @@ describe('Retention – Mitarbeiter-Lebenszyklus (Integration, echtes Postgres)'
     expect(due).toBeGreaterThanOrEqual(1);
   });
 });
+
+
+// G-03: Policy pro Datenart - der Loeschjob respektiert die laengste
+// zutreffende Frist (MiLoG 2 Jahre vs. Lohnkonto 6 Jahre vs. AO/HGB 10).
+describe('G-03: Sperren nach Datenarten nutzt die laengste Frist', () => {
+  it('working_time_records -> payroll_6y (6 Jahre schlagen MiLoG 2 Jahre)', async () => {
+    const { drizzle } = await import('drizzle-orm/node-postgres');
+    const schema = await import('../src/db/schema');
+    const { TenantContextService } = await import('../src/common/tenant-context.service');
+    const { RetentionService } = await import('../src/retention/retention.service');
+    const db = drizzle(pool, { schema }) as unknown as import('../src/db/tokens').Database;
+    const tenantContext = new TenantContextService();
+    const auditStub = { append: async () => undefined } as unknown as
+      import('../src/audit/audit.client').AuditClient;
+    const retention = new RetentionService(db, tenantContext, auditStub);
+
+    const id = await insertEmployee();
+    const row = await tenantContext.run(
+      { tenantId: TENANT, userId: 'itest', roles: ['admin'] },
+      () => retention.block(id, 'dsgvo_general', 'Austritt', ['working_time_records']),
+    );
+    expect(row.retentionClass).toBe('payroll_6y');
+    const dueYear = Number(row.deletionDueDate?.slice(0, 4));
+    expect(dueYear).toBe(new Date().getUTCFullYear() + 6);
+  });
+});
