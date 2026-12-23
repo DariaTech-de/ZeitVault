@@ -20,6 +20,9 @@ function toDomain(row: AccountTransactionRow): AccountTransaction {
     amount: row.amount,
     effectiveDate: row.effectiveDate,
     reason: row.reason ?? undefined,
+    // D-04: Herkunft bis auf den Ursprungs-Eintrag rueckverfolgbar.
+    sourceType: row.sourceType ?? undefined,
+    sourceId: row.sourceId ?? undefined,
   };
 }
 
@@ -45,6 +48,8 @@ export class AccountsService {
           amount: input.amount,
           effectiveDate: input.effectiveDate,
           reason: input.reason ?? null,
+          sourceType: input.sourceType,
+          sourceId: input.sourceId,
         })
         .returning();
       return inserted[0];
@@ -63,6 +68,8 @@ export class AccountsService {
         amount: row.amount,
         effectiveDate: row.effectiveDate,
         employeeId: row.employeeId,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
       },
     });
     return row;

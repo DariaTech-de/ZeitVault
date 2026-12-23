@@ -16,6 +16,9 @@ export interface AccountTransaction {
   amount: number;
   effectiveDate: string;
   reason?: string;
+  /** D-04: Herkunft der Bewegung (z. B. 'stamp_event', 'flextime_cap'). */
+  sourceType?: string;
+  sourceId?: string;
 }
 
 export interface AccountBalance {

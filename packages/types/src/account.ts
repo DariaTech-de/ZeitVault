@@ -17,5 +17,12 @@ export const postAccountTransactionSchema = z.object({
   amount: z.number().int(),
   effectiveDate: isoDateSchema,
   reason: z.string().max(500).optional(),
+  /**
+   * D-04: Herkunft ist PFLICHT - jede Kontobewegung ist bis auf ihren
+   * Ursprung (z. B. Zeiteintrag, Abwesenheitsantrag, Kappungslauf)
+   * rueckverfolgbar.
+   */
+  sourceType: z.string().min(1).max(64),
+  sourceId: z.string().min(1).max(128),
 });
 export type PostAccountTransaction = z.infer<typeof postAccountTransactionSchema>;
