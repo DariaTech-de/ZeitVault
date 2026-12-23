@@ -247,3 +247,21 @@ im passenden Schnitt bearbeitet.
     append-only). Vor Produktivgängen mit Bestandsdaten ist zu
     entscheiden, ob Altbestände einmalig in `stamp_events` nachmigriert
     werden oder dauerhaft als reines Archiv verbleiben.
+
+## Aus Schnitt 10 (2026-12-23)
+
+38. **Manuelles WCAG-2.1-AA-Audit extern zu beauftragen**: Das
+    automatisierte axe-Audit der Mitarbeiter-Oberflächen ist grün
+    (Light und Dark, `apps/web/a11y/audit.mjs`), deckt aber nur den
+    maschinell prüfbaren Ausschnitt der AA-Kriterien ab. Für eine
+    Konformitätsaussage (BFSG-Kontext) sind Screenreader-, Tastatur-
+    und Reflow-Prüfungen durch eine Fachstelle nötig; das Audit-Skript
+    ist dafür die Vorarbeit. Zudem läuft es bewusst nicht als CI-Gate
+    (braucht laufenden Stack); Aufnahme in die CI wäre ein Folgeausbau.
+
+39. **Dashboard-Wochenkennzahl nutzt lokale Browser-Woche**: Die
+    K-05-Tests decken die bewertungsrelevante Wochenlogik
+    (`weekStartOf`/`summarizeWeeks`) ab. Die reine Anzeige-Kennzahl
+    „Woche" im Admin-Dashboard rechnet den Wochenbeginn separat
+    (dayOfWeek-Logik im Service). Kein Abrechnungsbezug; eine
+    Vereinheitlichung auf `weekStartOf` wäre Kosmetik.
