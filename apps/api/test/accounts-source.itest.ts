@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { postAccountTransactionSchema } from '@zeitvault/types';
 import type { AuditClient } from '../src/audit/audit.client';
 import { AccountsService } from '../src/accounts/accounts.service';
+import { RuleResolutionService } from '../src/rules/rule-resolution.service';
 import { TenantContextService } from '../src/common/tenant-context.service';
 import * as schema from '../src/db/schema';
 import type { Database } from '../src/db/tokens';
@@ -27,7 +28,8 @@ beforeAll(async () => {
   await runMigrations(pool);
   const db = drizzle(pool, { schema }) as unknown as Database;
   tenantContext = new TenantContextService();
-  accounts = new AccountsService(db, tenantContext, auditStub);
+  const rules = new RuleResolutionService(db, tenantContext);
+  accounts = new AccountsService(db, tenantContext, auditStub, rules);
 });
 
 afterAll(async () => {

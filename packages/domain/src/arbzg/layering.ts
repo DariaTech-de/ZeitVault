@@ -93,6 +93,10 @@ export const PARAM_FAVORABILITY: Readonly<Record<keyof ArbZgRuleParams, Favorabi
   contractualWeeklyMinutes: 'neutral',
   // K-02: reine Zuordnungsregel, keine Schutzrichtung.
   monthBoundaryAllocation: 'neutral',
+  // D-01: Gleitzeitmodell-Parameter (Konto-/Anwesenheitsregeln, BV-Materie).
+  coreTimeStartMinute: 'neutral',
+  coreTimeEndMinute: 'neutral',
+  flextimeCapMinutes: 'neutral',
   minFreeSundaysPerYear: 'higher',
   sundayCompensationDays: 'lower',
   holidayCompensationDays: 'lower',

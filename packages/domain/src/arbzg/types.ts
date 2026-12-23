@@ -115,6 +115,18 @@ export interface ArbZgRuleParams {
   roundingBreakEnd: StampRoundingMode;
   roundingClockOut: StampRoundingMode;
   /**
+   * D-01 Gleitzeit: Kernzeit (lokale Wanduhr-Minuten; 0/0 = keine). Die
+   * Rahmenzeit ist das zulaessige Beschaeftigungsfenster (`allowedWork*`).
+   */
+  coreTimeStartMinute: number;
+  coreTimeEndMinute: number;
+  /**
+   * D-01 Gleitzeit: Kappungsgrenze des Gleitzeitkontos in Minuten
+   * (0 = keine Grenze). Die Kappung erzeugt einen protokollierten
+   * Buchungssatz; die Verfallsregel ist als Stichtags-Kappung abgebildet.
+   */
+  flextimeCapMinutes: number;
+  /**
    * K-02 (ADR-0018/ADR-0020): Zuordnung einer Grenzschicht zum
    * Abrechnungsmonat - 'shift_start' (ganze Schicht in den Monat des lokalen
    * Schichtbeginns; explizit beschlossener Standard, ADR-0018) oder
@@ -166,6 +178,7 @@ export type FindingCode =
   | 'HOLIDAY_COMPENSATION_PENDING'
   | 'MIN_FREE_SUNDAYS_UNREACHABLE'
   | 'WORK_OUTSIDE_ALLOWED_WINDOW'
+  | 'CORE_TIME_UNCOVERED'
   | 'SHIFT_UNRESOLVED';
 
 /** Ein Bewertungsbefund (Warnung oder Verstoss). */
