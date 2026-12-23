@@ -43,7 +43,8 @@ export class ExportController {
    * KEIN DATEV-Datensatzformat (CLAUDE.md §9) - nur generisches CSV.
    */
   @Post('payroll')
-  @Roles('manager', 'admin')
+  // H-02: Lohndaten - Fuehrungskraefte sehen den Lohnexport NICHT.
+  @Roles('admin')
   async payroll(
     @Query('from') from: string,
     @Query('to') to: string,

@@ -82,7 +82,8 @@ export class ReportingController {
 
   /** Paragraf-3b-Zuschlaege (C-01..C-08, K-04) je Mitarbeitenden und Zeitraum. */
   @Get('surcharges')
-  @Roles('manager', 'admin')
+  // H-02: enthaelt Grundlohn/Betraege (Lohndaten) - nur Administration.
+  @Roles('admin')
   async surchargeReport(
     @Query('from') from: string,
     @Query('to') to: string,
