@@ -21,6 +21,7 @@ import { TenantGuard } from '../common/tenant.guard';
 import type { EmployeeRow } from '../db/schema';
 import { decodePhotoUpload } from '../media/photo';
 import { AdminService, type EmployeeSummary } from './admin.service';
+import { type AnalyticsSettings, AnalyticsSettingsService } from './analytics-settings.service';
 import { type DashboardData, DashboardService } from './dashboard.service';
 
 const uuidSchema = z.string().uuid();
@@ -31,9 +32,11 @@ const uuidSchema = z.string().uuid();
 @Controller('admin')
 export class AdminController {
   constructor(
+
     private readonly tenantContext: TenantContextService,
     private readonly admin: AdminService,
     private readonly dashboard: DashboardService,
+      private readonly analytics: AnalyticsSettingsService,
   ) {}
 
   /** Beispiel-Endpunkt ausschliesslich fuer Administratoren (RBAC-Nachweis). */
@@ -45,6 +48,21 @@ export class AdminController {
   }
 
   /** Aggregierte Kennzahlen für das Dashboard (Vorgesetzte/Administration). */
+  /** H-01: Auswertungsverbot lesen (BetrVG Paragraf 87 Abs. 1 Nr. 6). */
+  @Get('analytics-settings')
+  @Roles('admin')
+  async analyticsSettings(): Promise<AnalyticsSettings> {
+    return this.analytics.get();
+  }
+
+  /** H-01: Auswertungsverbot setzen - mitbestimmungspflichtig, auditiert. */
+  @Put('analytics-settings')
+  @Roles('admin')
+  async setAnalyticsSettings(@Body() body: unknown): Promise<AnalyticsSettings> {
+    const input = z.object({ individualEvaluation: z.boolean() }).parse(body);
+    return this.analytics.set(input);
+  }
+
   @Get('dashboard')
   @Roles('manager', 'admin')
   async getDashboard(): Promise<DashboardData> {

@@ -559,6 +559,19 @@ export const vacationSettings = pgTable(
 );
 export type VacationSettingsRow = typeof vacationSettings.$inferSelect;
 
+// H-01: Auswertungsverbot je Mandant (BetrVG Paragraf 87 Abs. 1 Nr. 6).
+export const analyticsSettings = pgTable(
+  'analytics_settings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    individualEvaluation: boolean('individual_evaluation').notNull().default(true),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('analytics_settings_tenant_uq').on(t.tenantId)],
+);
+export type AnalyticsSettingsRow = typeof analyticsSettings.$inferSelect;
+
 // E-07: Flags je Abwesenheitsart (Defaults: domain type-policy.ts).
 export const absenceTypeConfigs = pgTable(
   'absence_type_configs',

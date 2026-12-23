@@ -22,6 +22,7 @@ import {
   stampEvents,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
+import { AnalyticsSettingsService, K_ANONYMITY } from './analytics-settings.service';
 import { RuleResolutionService } from '../rules/rule-resolution.service';
 import { closeOverCorrections, stampCorrectorFetcher } from '../stamping/event-window';
 import { WorkLocationService } from '../work-location/work-location.service';
@@ -33,8 +34,16 @@ const RANGE_PAD_MS = 48 * 60 * 60 * 1000;
 /** Aggregierte Kennzahlen für das Admin-Dashboard (alle Werte real berechnet). */
 export interface DashboardData {
   generatedAt: string;
-  kpis: { employees: number; presentNow: number; pendingApprovals: number; weekMinutes: number };
-  activity: Array<{ date: string; minutes: number }>;
+  /** H-01: false = Auswertungsverbot aktiv (nur aggregiert/anonymisiert, k >= 5). */
+  individualEvaluation: boolean;
+  kpis: {
+    employees: number;
+    /** null = unterdrueckt (k-Anonymitaet bei deaktivierter Einzelauswertung). */
+    presentNow: number | null;
+    pendingApprovals: number;
+    weekMinutes: number | null;
+  };
+  activity: Array<{ date: string; minutes: number | null }>;
   recentStamps: Array<{
     employeeId: string;
     employeeName: string;
@@ -56,6 +65,7 @@ export class DashboardService {
     private readonly tenantContext: TenantContextService,
     private readonly workLocations: WorkLocationService,
     private readonly rules: RuleResolutionService,
+    private readonly analytics: AnalyticsSettingsService,
   ) {}
 
   /**
@@ -214,17 +224,25 @@ export class DashboardService {
       workDate: b.workDate,
     }));
 
+    // H-01: Bei deaktivierter Einzelauswertung keine personenbezogenen
+    // Listen (Anonymisierung je Stempel waere ueber Zeitpunkte
+    // re-identifizierbar) und Unterdrueckung aggregierter Kennzahlen unter
+    // der k-Anonymitaets-Schwelle (k >= 5).
+    const { individualEvaluation } = await this.analytics.get();
+    const smallGroup = emps.length < K_ANONYMITY;
+    const suppress = !individualEvaluation && smallGroup;
     return {
       generatedAt: now.toISOString(),
+      individualEvaluation,
       kpis: {
         employees: emps.length,
-        presentNow,
+        presentNow: suppress ? null : presentNow,
         pendingApprovals,
-        weekMinutes: Math.round(weekMinutes),
+        weekMinutes: suppress ? null : Math.round(weekMinutes),
       },
-      activity,
-      recentStamps,
-      recentBookings,
+      activity: suppress ? activity.map((a) => ({ date: a.date, minutes: null })) : activity,
+      recentStamps: individualEvaluation ? recentStamps : [],
+      recentBookings: individualEvaluation ? recentBookings : [],
       projects: projectsOut,
     };
   }
