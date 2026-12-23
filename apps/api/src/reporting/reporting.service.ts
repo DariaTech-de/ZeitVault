@@ -15,6 +15,8 @@ import {
   foldShifts,
   isHolidayAtLocation,
   restPeriodsFromShifts,
+  shiftAccountingDay,
+  shiftResolution,
   summarizeOvertime,
   trimLeadingWindowCut,
 } from '@zeitvault/domain';
@@ -109,6 +111,17 @@ export interface AveragingEntry {
   findings: Finding[];
 }
 
+/** G-04: Erfassungsluecke (verspaetete Aufzeichnung oder unaufgeloeste Schicht). */
+export interface RecordingGapEntry {
+  employeeId: string;
+  displayName: string;
+  /** Tag der Arbeitsleistung (UTC-Tag des Ereignisses bzw. Abrechnungstag). */
+  date: string;
+  kind: 'late_recording' | 'unresolved_shift';
+  /** Verzug in vollen Tagen (bei unaufgeloesten Schichten: Alter der Schicht). */
+  delayDays: number;
+}
+
 export interface BalanceListEntry {
   employeeId: string;
   displayName: string;
@@ -123,6 +136,87 @@ export class ReportingService {
     private readonly workLocations: WorkLocationService,
     private readonly rules: RuleResolutionService,
   ) {}
+
+  /**
+   * G-04 (Paragraf 16 Abs. 2 ArbZG / Paragraf 17 MiLoG): Aufzeichnung
+   * spaetestens 7 Tage nach der Arbeitsleistung. Der Report nennt je
+   * Mitarbeitendem und Tag verspaetete Aufzeichnungen (created_at mehr als
+   * 7 Tage nach occurred_at) sowie unaufgeloeste Schichten aelter als
+   * 7 Tage (deren Aufzeichnung ist unvollstaendig).
+   */
+  async recordingGaps(from: string, to: string): Promise<RecordingGapEntry[]> {
+    const ctx = this.tenantContext.require();
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const { rows, names } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const stamps = await tx
+        .select()
+        .from(stampEvents)
+        .where(and(eq(stampEvents.tenantId, ctx.tenantId), rangeWhere(stampEvents.occurredAt, from, to)))
+        .orderBy(asc(stampEvents.employeeId), asc(stampEvents.occurredAt));
+      const emps = await tx
+        .select()
+        .from(employees)
+        .where(eq(employees.tenantId, ctx.tenantId));
+      return { rows: stamps, names: new Map(emps.map((e) => [e.id, e.displayName])) };
+    });
+
+    const entries = new Map<string, RecordingGapEntry>();
+    const push = (entry: RecordingGapEntry): void => {
+      const key = `${entry.employeeId}|${entry.date}|${entry.kind}`;
+      const existing = entries.get(key);
+      if (!existing || entry.delayDays > existing.delayDays) entries.set(key, entry);
+    };
+
+    // Verspaetete Aufzeichnungen (je Ereignis; Dedupe je Mitarbeitendem/Tag).
+    for (const row of rows) {
+      const displayName = names.get(row.employeeId);
+      if (!displayName) continue;
+      const date = row.occurredAt.toISOString().slice(0, 10);
+      if (date < from || date > to) continue;
+      const delayDays = Math.floor(
+        (row.createdAt.getTime() - row.occurredAt.getTime()) / DAY_MS,
+      );
+      if (delayDays > 7) {
+        push({ employeeId: row.employeeId, displayName, date, kind: 'late_recording', delayDays });
+      }
+    }
+
+    // Unaufgeloeste Schichten aelter als 7 Tage (ADR-0019).
+    const byEmployee = new Map<string, StampEventRow[]>();
+    for (const row of rows) {
+      const bucket = byEmployee.get(row.employeeId) ?? [];
+      bucket.push(row);
+      byEmployee.set(row.employeeId, bucket);
+    }
+    const activeRuleSets = await this.rules.loadActiveRuleSets();
+    const memberships = await this.rules.loadGroupMemberships();
+    const birthDates = await this.rules.loadBirthDates();
+    const now = new Date();
+    for (const [employeeId, empRows] of byEmployee) {
+      const displayName = names.get(employeeId);
+      if (!displayName) continue;
+      const resolved = await this.workLocations.resolve(employeeId, from);
+      const packageFor = this.rules.buildResolver(
+        this.rules.sourcesFor(activeRuleSets, employeeId, memberships),
+        birthDates.get(employeeId) ?? null,
+      );
+      const shifts = foldShifts(trimLeadingWindowCut(empRows.map(toStampEvent)));
+      for (const shift of shifts) {
+        const day = shiftAccountingDay(shift, resolved.timeZone);
+        if (day < from || day > to) continue;
+        const graceMs = packageFor(day).params.openShiftGraceMinutes * 60_000;
+        if (shiftResolution(shift, now, graceMs) !== 'unresolved') continue;
+        const ageDays = Math.floor((now.getTime() - shift.startAt.getTime()) / DAY_MS);
+        if (ageDays > 7) {
+          push({ employeeId, displayName, date: day, kind: 'unresolved_shift', delayDays: ageDays });
+        }
+      }
+    }
+    return [...entries.values()].sort((a, b) =>
+      a.date === b.date ? a.displayName.localeCompare(b.displayName) : a.date.localeCompare(b.date),
+    );
+  }
 
   /** Stundenzettel: je Tag gearbeitete/pausierte Minuten und ArbZG-Befunde. */
   async timesheet(employeeId: string, from: string, to: string): Promise<Timesheet> {

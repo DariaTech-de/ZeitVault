@@ -6,6 +6,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../common/tenant.guard';
 import {
   type AveragingEntry,
+  type RecordingGapEntry,
   type BalanceListEntry,
   ReportingService,
   type SundayRestEntry,
@@ -67,6 +68,16 @@ export class ReportingController {
   @Roles('manager', 'admin')
   async balances(): Promise<BalanceListEntry[]> {
     return this.reporting.balanceList();
+  }
+
+  /** G-04: Erfassungsluecken > 7 Tage (Paragraf 17 MiLoG / Paragraf 16 ArbZG). */
+  @Get('recording-gaps')
+  @Roles('manager', 'admin')
+  async recordingGaps(
+    @Query('from') from: string,
+    @Query('to') to: string,
+  ): Promise<RecordingGapEntry[]> {
+    return this.reporting.recordingGaps(isoDateSchema.parse(from), isoDateSchema.parse(to));
   }
 
   /** Paragraf-3b-Zuschlaege (C-01..C-08, K-04) je Mitarbeitenden und Zeitraum. */
