@@ -36,6 +36,7 @@ export class WorkTimeService {
           validFrom: input.validFrom,
           validTo: input.validTo,
           targetMinutes: [...input.targetMinutesByWeekday],
+          trustBased: input.trustBased,
         })
         .returning();
       return inserted[0];
@@ -50,7 +51,12 @@ export class WorkTimeService {
       actorId: ctx.userId,
       subjectType: 'work_time_model',
       subjectId: row.id,
-      payload: { name: row.name, validFrom: row.validFrom, validTo: row.validTo ?? '' },
+      payload: {
+        name: row.name,
+        validFrom: row.validFrom,
+        validTo: row.validTo ?? '',
+        trustBased: row.trustBased,
+      },
     });
     return row;
   }

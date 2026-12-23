@@ -60,6 +60,8 @@ export const employees = pgTable(
     hiredAt: date('hired_at'),
   // I-02: optionale Organisationseinheit (Report-Filter).
   orgUnitId: uuid('org_unit_id'),
+  // A-07: zugeordnetes Arbeitszeitmodell (Sollzeiten bzw. Vertrauensarbeitszeit).
+  workTimeModelId: uuid('work_time_model_id'),
     leftAt: date('left_at'),
     // OIDC-Subject (sub) des verknüpften Nutzers; /me löst darüber den
     // Mitarbeiter des angemeldeten Tokens auf.
@@ -855,6 +857,8 @@ export const workTimeModels = pgTable(
     validFrom: date('valid_from').notNull(),
     validTo: date('valid_to'),
     targetMinutes: integer('target_minutes').array().notNull(),
+    // A-07: Vertrauensarbeitszeit - keine Sollzeit-Pruefung, ArbZG laeuft.
+    trustBased: boolean('trust_based').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('work_time_models_tenant_idx').on(t.tenantId)],

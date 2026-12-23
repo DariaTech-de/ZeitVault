@@ -183,6 +183,7 @@ export class AdminService {
       birthDate?: string | null;
       hiredAt?: string | null;
       leftAt?: string | null;
+      workTimeModelId?: string | null;
     },
   ): Promise<EmployeeRow> {
     const ctx = this.tenantContext.require();
@@ -198,7 +199,7 @@ export class AdminService {
       const changed = auditDiff(
         current as unknown as Record<string, unknown>,
         input as Record<string, unknown>,
-        ['displayName', 'hourlyBaseWageCents', 'nightWorker', 'birthDate', 'hiredAt', 'leftAt'],
+        ['displayName', 'hourlyBaseWageCents', 'nightWorker', 'birthDate', 'hiredAt', 'leftAt', 'workTimeModelId'],
       );
       if (Object.keys(changed).length === 0) return { row: current, changed };
       const updated = await tx

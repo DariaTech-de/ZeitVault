@@ -8,5 +8,7 @@ export const createWorkTimeModelSchema = z.object({
   validFrom: isoDateSchema,
   validTo: isoDateSchema.nullable().default(null),
   targetMinutesByWeekday: z.array(z.number().int().min(0).max(1440)).length(7),
+  /** A-07: Vertrauensarbeitszeit - keine Sollzeit-Pruefung, ArbZG laeuft. */
+  trustBased: z.boolean().default(false),
 });
 export type CreateWorkTimeModel = z.infer<typeof createWorkTimeModelSchema>;

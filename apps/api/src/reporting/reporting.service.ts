@@ -28,6 +28,8 @@ import {
   accountTransactions,
   employees,
   stampEvents,
+  workTimeModels,
+  type WorkTimeModelRow,
 } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
 import { type RulePackageResolver, RuleResolutionService } from '../rules/rule-resolution.service';
@@ -68,6 +70,12 @@ export interface TimesheetDay {
   date: string;
   workedMinutes: number;
   breakMinutes: number;
+  /**
+   * A-07: Sollminuten laut Arbeitszeitmodell (null ohne Modell und bei
+   * Vertrauensarbeitszeit - dort findet KEINE Sollzeit-Pruefung statt).
+   */
+  targetMinutes: number | null;
+  deviationMinutes: number | null;
   findings: Finding[];
 }
 
@@ -218,6 +226,28 @@ export class ReportingService {
     );
   }
 
+  /** A-07: zugeordnetes Arbeitszeitmodell des Mitarbeitenden (oder null). */
+  private async workTimeModelFor(employeeId: string): Promise<WorkTimeModelRow | null> {
+    const ctx = this.tenantContext.require();
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const emp = (
+        await tx
+          .select()
+          .from(employees)
+          .where(and(eq(employees.tenantId, ctx.tenantId), eq(employees.id, employeeId)))
+      )[0];
+      if (!emp?.workTimeModelId) return null;
+      const model = (
+        await tx
+          .select()
+          .from(workTimeModels)
+          .where(and(eq(workTimeModels.tenantId, ctx.tenantId), eq(workTimeModels.id, emp.workTimeModelId)))
+      )[0];
+      return model ?? null;
+    });
+  }
+
   /** Stundenzettel: je Tag gearbeitete/pausierte Minuten und ArbZG-Befunde. */
   async timesheet(employeeId: string, from: string, to: string): Promise<Timesheet> {
     const ctx = this.tenantContext.require();
@@ -241,13 +271,26 @@ export class ReportingService {
 
     const packageFor = await this.rules.resolverFor(employeeId);
     const days = await this.aggregateDays(employeeId, rows, from, to, packageFor);
+    // A-07: Sollzeit-Annotation NUR im Stundenzettel. Vertrauensarbeitszeit
+    // (trust_based) traegt bewusst keine Soll-/Abweichungswerte; die
+    // ArbZG-Befunde der Tage bleiben davon unberuehrt.
+    const model = await this.workTimeModelFor(employeeId);
+    const annotated = days.map((d) => {
+      if (!model || model.trustBased || d.date < model.validFrom || (model.validTo !== null && d.date > model.validTo)) {
+        return { ...d, targetMinutes: null, deviationMinutes: null };
+      }
+      // Index 0 = Montag (ISO-Wochentag).
+      const weekday = (new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7;
+      const target = model.targetMinutes[weekday] ?? 0;
+      return { ...d, targetMinutes: target, deviationMinutes: d.workedMinutes - target };
+    });
     return {
       employeeId,
       from,
       to,
-      days,
-      totalWorkedMinutes: days.reduce((s, d) => s + d.workedMinutes, 0),
-      totalBreakMinutes: days.reduce((s, d) => s + d.breakMinutes, 0),
+      days: annotated,
+      totalWorkedMinutes: annotated.reduce((s, d) => s + d.workedMinutes, 0),
+      totalBreakMinutes: annotated.reduce((s, d) => s + d.breakMinutes, 0),
       overtimeWeeks: summarizeOvertime(
         days.map((d) => ({ date: d.date, workedMinutes: d.workedMinutes })),
         packageFor,
@@ -566,6 +609,9 @@ export class ReportingService {
         date: day.date,
         workedMinutes: day.workedMinutes,
         breakMinutes: day.breakMinutes,
+        // A-07: Sollzeit-Annotation erfolgt nur im Stundenzettel (timesheet()).
+        targetMinutes: null as number | null,
+        deviationMinutes: null as number | null,
         findings: day.findings,
       }));
     // B-11: Wochenmaxima (nur im 'weekly'-Modus meldend); Befund haengt am
