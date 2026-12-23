@@ -4,6 +4,12 @@ import { type Identity, authHeaders } from './identity';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
 
+// J-04: der Web-Client spricht die kanonischen, VERSIONIERTEN Pfade
+// (/api/v1/...); die Pfad-Literale bleiben lesbar als /api/... geschrieben.
+function apiUrl(path: string): string {
+  return `${API_BASE}${path.replace(/^\/api\//, '/api/v1/')}`;
+}
+
 export type StampState = 'out' | 'in' | 'break';
 export type FindingSeverity = 'warning' | 'violation';
 export type StampAction = 'clock-in' | 'break-start' | 'break-end' | 'clock-out';
@@ -47,7 +53,7 @@ export interface EmployeeSummary {
 }
 
 async function request<T>(identity: Identity, path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(apiUrl(path), {
     ...init,
     headers: { ...authHeaders(identity), ...(init?.headers ?? {}) },
     cache: 'no-store',
@@ -68,7 +74,7 @@ export interface MeResponse {
 
 /** Profil/Kontext des angemeldeten Nutzers (mit fertigen Auth-Headern). */
 export async function fetchMe(headers: Record<string, string>): Promise<MeResponse> {
-  const res = await fetch(`${API_BASE}/api/me`, { headers, cache: 'no-store' });
+  const res = await fetch(apiUrl('/api/me'), { headers, cache: 'no-store' });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
@@ -286,7 +292,7 @@ export function uploadEmployeePhoto(
 
 /** Mitarbeiterfoto als Object-URL laden (Auth-Header, daher via fetch/Blob). */
 export async function fetchEmployeePhotoUrl(identity: Identity, employeeId: string): Promise<string | null> {
-  const res = await fetch(`${API_BASE}/api/admin/employees/${employeeId}/photo`, {
+  const res = await fetch(apiUrl(`/api/admin/employees/${employeeId}/photo`), {
     headers: authHeaders(identity),
     cache: 'no-store',
   });
@@ -413,7 +419,7 @@ export interface KioskIdentifyResult {
 type KioskIdentifier = { nfcUid?: string; personnelNumber?: string; employeeId?: string };
 
 async function kioskPost<T>(deviceToken: string, path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${API_BASE}/api/kiosk/${path}`, {
+  const res = await fetch(apiUrl(`/api/kiosk/${path}`), {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-terminal-token': deviceToken },
     body: JSON.stringify(body),
@@ -445,7 +451,7 @@ export function kioskStamp(
  * per URL.revokeObjectURL freigeben.
  */
 export async function fetchKioskPhotoUrl(deviceToken: string, employeeId: string): Promise<string | null> {
-  const res = await fetch(`${API_BASE}/api/kiosk/employee/${employeeId}/photo`, {
+  const res = await fetch(apiUrl(`/api/kiosk/employee/${employeeId}/photo`), {
     headers: { 'x-terminal-token': deviceToken },
     cache: 'no-store',
   });

@@ -34,14 +34,14 @@ export function authHeaders(session: Session): Record<string, string> {
 }
 
 export async function fetchMe(session: Session): Promise<MeResponse> {
-  const res = await fetch(`${API_BASE}/api/me`, { headers: authHeaders(session) });
+  const res = await fetch(`${API_BASE}/api/v1/me`, { headers: authHeaders(session) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as MeResponse;
 }
 
 export async function fetchToday(session: Session, employeeId: string): Promise<TodayResponse> {
   const res = await fetch(
-    `${API_BASE}/api/stamp/today?employeeId=${encodeURIComponent(employeeId)}`,
+    `${API_BASE}/api/v1/stamp/today?employeeId=${encodeURIComponent(employeeId)}`,
     { headers: authHeaders(session) },
   );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -64,7 +64,7 @@ export async function syncStamps(
   employeeId: string,
   items: ReadonlyArray<{ clientEventId: string; kind: string; occurredAt: string; location?: StampLocation }>,
 ): Promise<{ accepted: number; duplicates: number }> {
-  const res = await fetch(`${API_BASE}/api/stamp/sync`, {
+  const res = await fetch(`${API_BASE}/api/v1/stamp/sync`, {
     method: 'POST',
     headers: authHeaders(session),
     body: JSON.stringify({ employeeId, items }),
