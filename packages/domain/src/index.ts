@@ -21,6 +21,7 @@ export * from './calendar/holidays';
 export * from './calendar/worktime';
 export * from './sync/queue';
 export * from './absence/transitions';
+export * from './vacation/entitlement';
 export * from './absence/working-days';
 export * from './accounts/types';
 export * from './accounts/balance';
