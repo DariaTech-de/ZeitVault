@@ -1,4 +1,5 @@
 import {
+  Optional,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -14,6 +15,7 @@ import {
 } from '@zeitvault/domain';
 import type { CreateAbsenceRequest } from '@zeitvault/types';
 import { AuditClient } from '../audit/audit.client';
+import { DelegationService } from './delegation.service';
 import { TenantContextService } from '../common/tenant-context.service';
 import { type AbsenceRequestRow, absenceRequests } from '../db/schema';
 import { DB, type Database } from '../db/tokens';
@@ -24,6 +26,7 @@ export class AbsenceService {
     @Inject(DB) private readonly db: Database,
     private readonly tenantContext: TenantContextService,
     private readonly audit: AuditClient,
+    @Optional() private readonly delegations?: DelegationService,
   ) {}
 
   /** Legt einen Abwesenheitsantrag an (Status 'requested') und protokolliert ihn. */
@@ -68,8 +71,24 @@ export class AbsenceService {
     id: string;
     action: AbsenceAction;
     note?: string;
+    /** Bewertungszeitpunkt fuer die Delegationspruefung (Default: jetzt). */
+    now?: Date;
   }): Promise<AbsenceRequestRow> {
     const ctx = this.tenantContext.require();
+    // E-09 Vertretungsregelung: approve/reject duerfen Genehmiger (Rolle)
+    // ODER eine zum Zeitpunkt aktive, nicht widerrufene Delegation. Die
+    // Entscheidung der Vertretung traegt den Vertretungsbezug im AuditEvent.
+    let actedForApproverId: string | null = null;
+    if ((input.action === 'approve' || input.action === 'reject') && !this.canManage(ctx.roles)) {
+      actedForApproverId = this.delegations
+        ? await this.delegations.activeDelegationFor(ctx.userId, input.now ?? new Date())
+        : null;
+      if (!actedForApproverId) {
+        throw new ForbiddenException(
+          'Genehmigen/Ablehnen nur mit Genehmiger-Rolle oder aktiver Vertretung.',
+        );
+      }
+    }
 
     let row: AbsenceRequestRow | undefined;
     try {
@@ -116,7 +135,11 @@ export class AbsenceService {
       actorId: ctx.userId,
       subjectType: 'absence_request',
       subjectId: row.id,
-      payload: { status: row.status, ...(input.note ? { note: input.note } : {}) },
+      payload: {
+        status: row.status,
+        ...(actedForApproverId ? { actedForApproverId } : {}),
+        ...(input.note ? { note: input.note } : {}),
+      },
     });
     // E-05 (Paragraf 9 BUrlG): genehmigte Krankheit MIT AU-Nachweis, die
     // genehmigten Urlaub ueberlappt, wird nachgewaehrt - die Urlaubsrechnung

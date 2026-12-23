@@ -401,6 +401,8 @@ export const notifications = pgTable(
     message: text('message').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp('read_at', { withTimezone: true }),
+    // E-09: fachlicher Bezug (z. B. Antrags-ID) fuer deduplizierte Eskalationen.
+    subjectId: varchar('subject_id', { length: 128 }),
   },
   (t) => [index('notifications_tenant_idx').on(t.tenantId, t.createdAt)],
 );
@@ -560,6 +562,19 @@ export const vacationSettings = pgTable(
   (t) => [uniqueIndex('vacation_settings_tenant_uq').on(t.tenantId)],
 );
 export type VacationSettingsRow = typeof vacationSettings.$inferSelect;
+
+// E-09: Genehmiger-Vertretung (zeitlich begrenzt, widerrufbar, auditiert).
+export const approverDelegations = pgTable('approver_delegations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  approverId: uuid('approver_id').notNull(),
+  delegateId: uuid('delegate_id').notNull(),
+  validFrom: date('valid_from').notNull(),
+  validTo: date('valid_to').notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export type ApproverDelegationRow = typeof approverDelegations.$inferSelect;
 
 // I-02: Organisationseinheiten (Report-Filter).
 export const orgUnits = pgTable(
