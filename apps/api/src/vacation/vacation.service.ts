@@ -47,6 +47,8 @@ export interface VacationSummary {
   carryoverExpired: boolean;
   /** Anspruch + wirksamer Uebertrag - genommen. */
   remainingDays: number;
+  /** Urlaubs-Arbeitstage je Woche laut Profil zum Stichtag (I-01: Tagessatz). */
+  workdaysPerWeek: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -210,6 +212,11 @@ export class VacationService {
       await this.yearFigures(employeeId, year - 1),
       await this.carryoverDeadline(),
     ];
+    const profileRows = await this.profileRows(employeeId);
+    const atAsOf = [...profileRows]
+      .filter((r) => r.validFrom <= asOf)
+      .sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+      .at(-1);
     const carryoverDays = Math.max(
       0,
       Math.round((previous.entitlementDays - previous.takenDays) * 100) / 100,
@@ -232,7 +239,24 @@ export class VacationService {
       carryoverExpiresOn,
       carryoverExpired,
       remainingDays,
+      workdaysPerWeek: atAsOf?.workdaysPerWeek ?? 0,
     };
+  }
+
+  /** Profilzeilen des Mitarbeitenden, nach Gueltigkeitsbeginn sortiert. */
+  private async profileRows(employeeId: string): Promise<EmployeeVacationProfileRow[]> {
+    return this.tx(async (tx, tenantId) =>
+      tx
+        .select()
+        .from(employeeVacationProfiles)
+        .where(
+          and(
+            eq(employeeVacationProfiles.tenantId, tenantId),
+            eq(employeeVacationProfiles.employeeId, employeeId),
+          ),
+        )
+        .orderBy(asc(employeeVacationProfiles.validFrom)),
+    );
   }
 
   /** Gibt es einen bis `byIsoDate` zugestellten Hinweis fuer das Urlaubsjahr? */

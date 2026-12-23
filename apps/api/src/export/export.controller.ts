@@ -75,6 +75,14 @@ export class ExportController {
   }
 
   /** Protokoll der durchgeführten Exporte (nur Vorgesetzte/Administration). */
+  /** I-01: Rueckstellungs-Bewertungsbasis zum Stichtag (Lohndaten: nur Administration). */
+  @Post('accruals')
+  @Roles('admin')
+  async accruals(@Body() body: unknown): Promise<ExportResult> {
+    const input = z.object({ asOf: isoDateSchema }).parse(body);
+    return this.exports.runAccruals(input.asOf);
+  }
+
   @Get()
   @Roles('manager', 'admin', 'auditor')
   async list(): Promise<ExportJobRow[]> {

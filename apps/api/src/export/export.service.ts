@@ -1,5 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { and, asc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import {
   type DatevMapping,
   type PayrollAggregate,
@@ -24,6 +24,7 @@ import {
   type StampEventRow,
   absenceRequests,
   absenceTypeConfigs,
+  accountTransactions,
   employees,
   exportJobs,
   payrollPeriods,
@@ -33,6 +34,7 @@ import {
 import { DB, type Database } from '../db/tokens';
 import { periodEndExclusive, periodStart } from '../period/period.service';
 import { PayrollMappingService } from './payroll-mapping.service';
+import { VacationService } from '../vacation/vacation.service';
 import { RuleResolutionService } from '../rules/rule-resolution.service';
 import { closeOverCorrections, stampCorrectorFetcher } from '../stamping/event-window';
 import { WorkLocationService } from '../work-location/work-location.service';
@@ -64,7 +66,7 @@ function toStampEvent(row: StampEventRow): StampEvent {
 
 export interface ExportResult {
   jobId: string;
-  kind: 'gobd_time' | 'payroll_generic';
+  kind: 'gobd_time' | 'payroll_generic' | 'accrual_basis';
   format: 'csv' | 'json';
   from: string;
   to: string;
@@ -116,6 +118,12 @@ function capToFrozen(rows: readonly StampEventRow[], cutoffs: Map<string, Date>)
   });
 }
 
+/** Ganze Tage ohne Nachkommastellen, sonst mit bis zu zwei (z. B. 20 / 16.67). */
+function formatDays(days: number): string {
+  const hundredths = Math.round(days * 100);
+  return hundredths % 100 === 0 ? String(hundredths / 100) : (hundredths / 100).toFixed(2);
+}
+
 @Injectable()
 export class ExportService {
   constructor(
@@ -125,7 +133,140 @@ export class ExportService {
     private readonly workLocations: WorkLocationService,
     private readonly rules: RuleResolutionService,
     private readonly payrollMappings: PayrollMappingService,
+    @Optional() private readonly vacation?: VacationService,
   ) {}
+
+  /**
+   * I-01 (Paragraf 249 HGB): Bewertungsbasis fuer Urlaubs- und
+   * Ueberstundenrueckstellungen zum Stichtag. Je Mitarbeitendem: offene
+   * Urlaubstage x Tagessatz und Ueberstundensaldo x Stundensatz, Geld als
+   * Cent-Integer (C-06). Der Tagessatz ist Stundensatz x (vertragliche
+   * Wochenminuten / Urlaubs-Arbeitstage je Woche); fehlt Grundlohn oder
+   * Vertragsmass, bleiben die Mengen OHNE Betrag (kein stiller 8-h-Default).
+   * Hinweis: betriebswirtschaftliche Bewertungsbasis, ersetzt keine
+   * Rechts- oder Steuerberatung.
+   */
+  async runAccruals(asOf: string): Promise<ExportResult> {
+    if (!this.vacation) {
+      throw new Error('Urlaubsdienst nicht verfuegbar.');
+    }
+    const ctx = this.tenantContext.require();
+    const year = Number(asOf.slice(0, 4));
+
+    const { emps, accountRows } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const emps = await tx
+        .select()
+        .from(employees)
+        .where(eq(employees.tenantId, ctx.tenantId))
+        .orderBy(asc(employees.personnelNumber));
+      const accountRows = await tx
+        .select()
+        .from(accountTransactions)
+        .where(
+          and(
+            eq(accountTransactions.tenantId, ctx.tenantId),
+            eq(accountTransactions.account, 'overtime'),
+            lte(accountTransactions.effectiveDate, asOf),
+          ),
+        );
+      return { emps, accountRows };
+    });
+    const overtimeByEmployee = new Map<string, number>();
+    for (const row of accountRows) {
+      overtimeByEmployee.set(row.employeeId, (overtimeByEmployee.get(row.employeeId) ?? 0) + row.amount);
+    }
+
+    const activeRuleSets = await this.rules.loadActiveRuleSets();
+    const memberships = await this.rules.loadGroupMemberships();
+    const birthDates = await this.rules.loadBirthDates();
+
+    const lines: string[] = [
+      'personnel_number,vacation_days_open,vacation_day_rate_cents,vacation_accrual_cents,overtime_minutes,hourly_rate_cents,overtime_accrual_cents',
+    ];
+    for (const emp of emps) {
+      const hourly = emp.hourlyBaseWageCents;
+      // Offene Urlaubstage (inkl. nicht verfallenem Uebertrag) zum Stichtag.
+      let vacationDaysOpen: number | null = null;
+      let workdaysPerWeek: number | null = null;
+      try {
+        const summary = await this.vacation.summary(emp.id, year, asOf);
+        vacationDaysOpen = summary.remainingDays;
+        workdaysPerWeek = summary.workdaysPerWeek;
+      } catch {
+        // Ohne Urlaubsprofil keine Urlaubszeile - Ueberstunden bleiben.
+      }
+      const packageFor = this.rules.buildResolver(
+        this.rules.sourcesFor(activeRuleSets, emp.id, memberships),
+        birthDates.get(emp.id) ?? null,
+      );
+      const contractual = packageFor(asOf).params.contractualWeeklyMinutes;
+
+      // Tagessatz NUR bei vollstaendiger Bewertungsgrundlage (EINE Rundung je Wert).
+      let dayRate: number | null = null;
+      if (hourly !== null && hourly > 0 && contractual > 0 && workdaysPerWeek && workdaysPerWeek > 0) {
+        dayRate = Math.round((hourly * contractual) / (workdaysPerWeek * 60));
+      }
+      const daysHundredths = vacationDaysOpen !== null ? Math.round(vacationDaysOpen * 100) : null;
+      const vacationAccrual =
+        dayRate !== null && daysHundredths !== null ? Math.round((daysHundredths * dayRate) / 100) : null;
+      const overtimeMinutes = overtimeByEmployee.get(emp.id) ?? 0;
+      const overtimeAccrual =
+        hourly !== null && hourly > 0 ? Math.round((overtimeMinutes * hourly) / 60) : null;
+      lines.push(
+        [
+          emp.personnelNumber,
+          vacationDaysOpen !== null ? formatDays(vacationDaysOpen) : '',
+          dayRate !== null ? String(dayRate) : '',
+          vacationAccrual !== null ? String(vacationAccrual) : '',
+          String(overtimeMinutes),
+          hourly !== null ? String(hourly) : '',
+          overtimeAccrual !== null ? String(overtimeAccrual) : '',
+        ].join(','),
+      );
+    }
+    const content = lines.join('\n');
+    const sum = checksum(content);
+    const job = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const inserted = await tx
+        .insert(exportJobs)
+        .values({
+          tenantId: ctx.tenantId,
+          kind: 'accrual_basis',
+          periodFrom: asOf,
+          periodTo: asOf,
+          format: 'csv',
+          rowCount: emps.length,
+          checksum: sum,
+          requestedBy: ctx.userId,
+          content,
+        })
+        .returning();
+      return inserted[0];
+    });
+    if (!job) {
+      throw new Error('Rueckstellungsexport konnte nicht protokolliert werden.');
+    }
+    await this.audit.append({
+      tenantId: ctx.tenantId,
+      action: 'export.run',
+      actorId: ctx.userId,
+      subjectType: 'export_job',
+      subjectId: job.id,
+      payload: { kind: 'accrual_basis', asOf, rowCount: emps.length, checksum: sum },
+    });
+    return {
+      jobId: job.id,
+      kind: 'accrual_basis',
+      format: 'csv',
+      from: asOf,
+      to: asOf,
+      rowCount: emps.length,
+      checksum: sum,
+      content,
+    };
+  }
 
   /**
    * Erzeugt einen reproduzierbaren GoBD-Prüfexport der Stempel-Rohdaten im

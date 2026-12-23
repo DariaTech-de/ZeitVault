@@ -700,7 +700,7 @@ export const eauRequests = pgTable(
 );
 export type EauRequestRow = typeof eauRequests.$inferSelect;
 
-export const exportKind = pgEnum('export_kind', ['gobd_time', 'payroll_generic']);
+export const exportKind = pgEnum('export_kind', ['gobd_time', 'payroll_generic', 'accrual_basis']);
 
 /**
  * Protokoll der GoBD-Prüfexporte (D2). Jeder Lauf ist ein unveränderlicher
