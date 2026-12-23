@@ -5,6 +5,8 @@ import { z } from 'zod';
  * erzeugen (Kern-Invariante 2; ARCHITEKTUR.md Paragraf 9, ADR-0006).
  */
 export const auditActionSchema = z.enum([
+  // Historisch (A-01/ADR-0017): der direkte time_entries-Schreibpfad ist
+  // entfernt; die Actions bleiben fuer Altbestands-Events im Ledger gueltig.
   'time_entry.create',
   'time_entry.correct',
   'time.clock_in',

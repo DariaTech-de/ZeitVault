@@ -172,8 +172,6 @@ const EXPECTED: Record<string, string> = {
   'DELETE /terminal/devices/:id': 'admin',
   'POST /terminal/nfc': 'admin',
   'GET /terminal/nfc': 'admin,manager',
-  'POST /time-entries': '*',
-  'POST /time-entries/:id/corrections': '*',
   'GET /vacation/summary': '*',
   'PUT /vacation/profile': 'admin',
   'GET /vacation/settings': 'admin,manager',

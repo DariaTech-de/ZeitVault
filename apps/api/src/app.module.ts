@@ -18,7 +18,6 @@ import { ReportingModule } from './reporting/reporting.module';
 import { RetentionModule } from './retention/retention.module';
 import { StampingModule } from './stamping/stamping.module';
 import { TerminalModule } from './terminal/terminal.module';
-import { TimeModule } from './time/time.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RulesModule } from './rules/rules.module';
 import { PeriodModule } from './period/period.module';
@@ -36,7 +35,6 @@ import { WorkTimeModule } from './work-time/work-time.module';
     TenantModule,
     AuditModule,
     HealthModule,
-    TimeModule,
     StampingModule,
     AdminModule,
     WorkTimeModule,

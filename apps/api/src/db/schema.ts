@@ -110,6 +110,8 @@ export type EmployeePhotoRow = typeof employeePhotos.$inferSelect;
  * (correctionReason). UPDATE/DELETE werden auf DB-Ebene per Trigger verhindert
  * (Kern-Invariante 1, GoBD; siehe migrations/0000_init.sql).
  */
+// A-01 (ADR-0017): Altbestand/Projektionsziel - kein API-Schreibpfad mehr;
+// einzige Ereignisquelle ist stamp_events (Kommentar auf der Tabelle, 0044).
 export const timeEntries = pgTable(
   'time_entries',
   {
