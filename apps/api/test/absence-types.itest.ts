@@ -130,7 +130,7 @@ describe('E-07: Arten + Flags', () => {
       await asTenant(() => absence.decide({ id: req.id, action: 'approve' }));
     }
     const result = await asTenant(() => exportService.runPayroll('2026-10-01', '2026-10-31'));
-    expect(result.content).toContain('AB-2001,special,300,,,5,days');
+    expect(result.content).toContain('AB-2001,special,300,,,,5,days');
     expect(result.content).not.toContain('AB-2002');
   });
 

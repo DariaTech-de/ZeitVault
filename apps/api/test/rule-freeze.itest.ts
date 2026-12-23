@@ -80,7 +80,7 @@ beforeAll(async () => {
     await asTenant(() => periods.freeze(period));
   }
   januaryBefore = (await asTenant(() => exportService.runPayroll('2026-01-01', '2026-01-31'))).content;
-  expect(januaryBefore).toContain('RF-1001,work_time,100,,,480,minutes');
+  expect(januaryBefore).toContain('RF-1001,work_time,100,,,,480,minutes');
 
   // NACH beiden Freezes: rueckwirkender TV-Regelsatz stellt die
   // Monats-Zuordnung auf minutengenaue Splittung um (wirkt ab 01.01.).
@@ -120,7 +120,7 @@ describe('ADR-0022: Regelstand ist je eingefrorener Periode gekappt', () => {
     const march = await asTenant(() => exportService.runPayroll('2026-03-01', '2026-03-31'));
     // minute_split verschiebt 360 min vom Januar in den Februar:
     // Januar -360, Februar +360 - jeweils unter der Differenz-Lohnart.
-    expect(march.content).toContain('RF-1001,work_time,900,,,-360,minutes,,2026-01');
-    expect(march.content).toContain('RF-1001,work_time,900,,,360,minutes,,2026-02');
+    expect(march.content).toContain('RF-1001,work_time,900,,,,-360,minutes,,2026-01');
+    expect(march.content).toContain('RF-1001,work_time,900,,,,360,minutes,,2026-02');
   });
 });

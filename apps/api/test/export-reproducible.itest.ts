@@ -81,7 +81,7 @@ describe('F-05: eingefrorene Periode ist byte-identisch reproduzierbar', () => {
   it('zwei Laeufe liefern identischen Inhalt und identische Pruefsumme; der Inhalt ist am Job archiviert', async () => {
     const first = await asTenant(() => exportService.runPayroll('2026-08-01', '2026-08-31'));
     const second = await asTenant(() => exportService.runPayroll('2026-08-01', '2026-08-31'));
-    expect(first.content).toContain('RP-1001,work_time,100,,,480,minutes');
+    expect(first.content).toContain('RP-1001,work_time,100,,,,480,minutes');
     expect(second.content).toBe(first.content);
     expect(second.checksum).toBe(first.checksum);
 

@@ -116,7 +116,7 @@ describe('C-09: eigene Lohnart je Bewertungsart im Lohnexport', () => {
       .filter((l) => l.includes('WK-1001'));
     const byCategory = new Map(
       lines.map((l) => {
-        const [, category, lohnart, , , value] = l.split(',');
+        const [, category, lohnart, , , , value] = l.split(',');
         return [category, { lohnart, value }];
       }),
     );

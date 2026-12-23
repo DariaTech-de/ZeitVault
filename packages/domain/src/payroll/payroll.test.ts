@@ -38,9 +38,9 @@ describe('toPayrollCsv', () => {
     const { items } = mapToLineItems(aggregates, mapping);
     const csv = toPayrollCsv(items);
     expect(csv.split('\n')[0]).toBe(
-      'personnel_number,category,lohnart,kostenstelle,ausfallschluessel,value,unit,factor_percent,retro_period',
+      'personnel_number,category,lohnart,kostenstelle,kostentraeger,ausfallschluessel,value,unit,factor_percent,retro_period',
     );
-    expect(csv).toContain('P-001,work_time,1000,KST-10,,9600,minutes');
+    expect(csv).toContain('P-001,work_time,1000,KST-10,,,9600,minutes');
   });
 });
 
@@ -69,7 +69,7 @@ describe('mapToLineItems: Retro-Differenzen (F-04)', () => {
     });
     const csv = toPayrollCsv(result.items);
     expect(csv.split('\n')[0]).toContain('retro_period');
-    expect(csv).toContain('P-001,work_time,1900,,,120,minutes,,2026-01');
+    expect(csv).toContain('P-001,work_time,1900,,,,120,minutes,,2026-01');
   });
 
   it('ohne Differenz-Lohnart wird die Retro-Zeile als offen gemeldet, nie vermischt', () => {

@@ -62,6 +62,8 @@ export const employees = pgTable(
   orgUnitId: uuid('org_unit_id'),
   // A-07: zugeordnetes Arbeitszeitmodell (Sollzeiten bzw. Vertrauensarbeitszeit).
   workTimeModelId: uuid('work_time_model_id'),
+    // I-03: Default-Kostenstelle fuer nicht projektgebundene Arbeitszeit.
+    costCenter: varchar('cost_center', { length: 32 }),
     leftAt: date('left_at'),
     // OIDC-Subject (sub) des verknüpften Nutzers; /me löst darüber den
     // Mitarbeiter des angemeldeten Tokens auf.
@@ -669,6 +671,10 @@ export const projects = pgTable(
     tenantId: varchar('tenant_id', { length: 64 }).notNull(),
     code: varchar('code', { length: 32 }).notNull(),
     name: varchar('name', { length: 200 }).notNull(),
+    // I-03: Kostenstelle/Kostentraeger des Projekts fuer die Zuordnung
+    // der darauf gebuchten Arbeitszeit im Lohnexport.
+    costCenter: varchar('cost_center', { length: 32 }),
+    costObject: varchar('cost_object', { length: 32 }),
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

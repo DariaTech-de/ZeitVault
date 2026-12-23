@@ -28,6 +28,8 @@ import {
   employees,
   exportJobs,
   payrollPeriods,
+  projectTimeEntries,
+  projects,
   ruleSets,
   stampEvents,
 } from '../db/schema';
@@ -352,7 +354,14 @@ export class ExportService {
   ): Promise<ExportResult & { unmapped: Array<{ category: PayrollCategory; value: number }> }> {
     const ctx = this.tenantContext.require();
     const mapping = await this.payrollMappings.getMapping();
-    const { aggregates, frozen } = await this.aggregatePayroll(from, to);
+    const { aggregates: rawAggregates, frozen } = await this.aggregatePayroll(from, to);
+    // I-03: Arbeitszeit (work_time) wird nach Projektbuchungen auf
+    // Kostenstellen/Kostentraeger aufgeteilt; der Rest laeuft auf die
+    // Default-Kostenstelle des Mitarbeitenden. Retro-Differenzzeilen (F-04)
+    // bleiben bewusst ungesplittet: ihre Delta-Bildung arbeitet je
+    // (personnelNumber, category, unit) und eine Differenz-Minute laesst
+    // sich keiner einzelnen Projektbuchung mehr zuordnen.
+    const aggregates = await this.splitWorkTimeByCostCenter(rawAggregates, from, to);
     // F-05: Liegt der Zeitraum vollstaendig in EINER eingefrorenen Periode,
     // dokumentiert data_cutoff die angewandte created_at-Kappung.
     const singleMonth = from.slice(0, 7) === to.slice(0, 7) ? from.slice(0, 7) : null;
@@ -424,6 +433,99 @@ export class ExportService {
    * Retro-Differenzrechnung, F-04). Abwesenheiten kappen analog ueber den
    * Entscheidungszeitpunkt (decided_at).
    */
+  /**
+   * I-03: teilt work_time-Aggregate eines Mitarbeitenden nach den im
+   * Zeitraum gebuchten Projektminuten auf (Kostenstelle/Kostentraeger des
+   * Projekts, bei Projekten ohne Kostenstelle die Default-Kostenstelle des
+   * Mitarbeitenden); der nicht projektgebundene Rest laeuft auf die
+   * Default-Kostenstelle. Projektbuchungen ueber dem bewerteten
+   * Arbeitszeitvolumen werden gekappt - Buchungen sind Zuordnungs-, keine
+   * Bewertungsquelle (die Bewertung kommt allein aus stamp_events).
+   */
+  private async splitWorkTimeByCostCenter(
+    aggs: PayrollAggregate[],
+    from: string,
+    to: string,
+  ): Promise<PayrollAggregate[]> {
+    const ctx = this.tenantContext.require();
+    const { emps, bookings } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const empRows = await tx
+        .select({
+          id: employees.id,
+          personnelNumber: employees.personnelNumber,
+          costCenter: employees.costCenter,
+        })
+        .from(employees)
+        .where(eq(employees.tenantId, ctx.tenantId));
+      const bookingRows = await tx
+        .select({
+          employeeId: projectTimeEntries.employeeId,
+          minutes: projectTimeEntries.minutes,
+          costCenter: projects.costCenter,
+          costObject: projects.costObject,
+        })
+        .from(projectTimeEntries)
+        .innerJoin(projects, eq(projectTimeEntries.projectId, projects.id))
+        .where(
+          and(
+            eq(projectTimeEntries.tenantId, ctx.tenantId),
+            gte(projectTimeEntries.workDate, from),
+            lte(projectTimeEntries.workDate, to),
+          ),
+        );
+      return { emps: empRows, bookings: bookingRows };
+    });
+    const empByPn = new Map(emps.map((e) => [e.personnelNumber, e]));
+    const empById = new Map(emps.map((e) => [e.id, e]));
+
+    type Slice = { costCenter: string | null; costObject: string | null; minutes: number };
+    const perEmployee = new Map<string, Map<string, Slice>>();
+    for (const b of bookings) {
+      const emp = empById.get(b.employeeId);
+      if (!emp) continue;
+      const costCenter = b.costCenter ?? emp.costCenter ?? null;
+      const costObject = b.costObject ?? null;
+      const groupKey = `${costCenter ?? ''}|${costObject ?? ''}`;
+      const groups = perEmployee.get(b.employeeId) ?? new Map<string, Slice>();
+      perEmployee.set(b.employeeId, groups);
+      const slice = groups.get(groupKey) ?? { costCenter, costObject, minutes: 0 };
+      slice.minutes += b.minutes;
+      groups.set(groupKey, slice);
+    }
+
+    const out: PayrollAggregate[] = [];
+    for (const a of aggs) {
+      if (a.category !== 'work_time' || a.unit !== 'minutes') {
+        out.push(a);
+        continue;
+      }
+      const emp = empByPn.get(a.personnelNumber);
+      const defaultCostCenter = emp?.costCenter ?? null;
+      const groups = emp ? perEmployee.get(emp.id) : undefined;
+      if (!groups || groups.size === 0) {
+        out.push({ ...a, costCenter: defaultCostCenter });
+        continue;
+      }
+      let remaining = a.value;
+      const slices = [...groups.values()].sort((x, y) =>
+        `${x.costCenter ?? ''}|${x.costObject ?? ''}`.localeCompare(
+          `${y.costCenter ?? ''}|${y.costObject ?? ''}`,
+        ),
+      );
+      for (const slice of slices) {
+        const minutes = Math.min(slice.minutes, remaining);
+        if (minutes <= 0) continue;
+        out.push({ ...a, value: minutes, costCenter: slice.costCenter, costObject: slice.costObject });
+        remaining -= minutes;
+      }
+      if (remaining > 0) {
+        out.push({ ...a, value: remaining, costCenter: defaultCostCenter });
+      }
+    }
+    return out;
+  }
+
   private async aggregatePayroll(
     from: string,
     to: string,

@@ -118,6 +118,7 @@ export class AdminController {
         hiredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         leftAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         workTimeModelId: z.string().uuid().nullable().optional(),
+        costCenter: z.string().min(1).max(32).nullable().optional(),
       })
       .parse(body);
     return this.admin.updateEmployee(uuidSchema.parse(id), input);

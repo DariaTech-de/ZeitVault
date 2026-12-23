@@ -17,6 +17,7 @@ const items: PayrollLineItem[] = [
     category: 'worked',
     lohnart: '1000',
     kostenstelle: null,
+    kostentraeger: null,
     ausfallschluessel: null,
     value: 480,
     unit: 'minutes',

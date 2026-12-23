@@ -67,6 +67,13 @@ export interface PayrollAggregate {
    * Differenzwerten aus einem bereits eingefrorenen Monat.
    */
   retroPeriod?: string;
+  /**
+   * I-03: Kostenstelle/Kostentraeger aus der ZUORDNUNG DER ARBEITSZEIT
+   * (Projektbuchung bzw. Default des Mitarbeitenden). Gesetzt am Aggregat
+   * uebersteuert es die mandantenweite Kostenstelle des Lohnarten-Mappings.
+   */
+  costCenter?: string | null;
+  costObject?: string | null;
 }
 
 /** Generische, abrechnungsfertige Zeile (neutral, NICHT DATEV-Datensatzformat). */
@@ -75,6 +82,8 @@ export interface PayrollLineItem {
   category: PayrollCategory;
   lohnart: string;
   kostenstelle: string | null;
+  /** I-03: Kostentraeger der Arbeitszeit-Zuordnung; null = keiner. */
+  kostentraeger: string | null;
   ausfallschluessel: string | null;
   value: number;
   unit: 'minutes' | 'days';

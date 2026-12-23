@@ -31,7 +31,13 @@ export class ProjectService {
       await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       const inserted = await tx
         .insert(projects)
-        .values({ tenantId: ctx.tenantId, code: input.code, name: input.name })
+        .values({
+          tenantId: ctx.tenantId,
+          code: input.code,
+          name: input.name,
+          costCenter: input.costCenter ?? null,
+          costObject: input.costObject ?? null,
+        })
         .returning();
       return inserted[0];
     });

@@ -79,7 +79,7 @@ function asTenant<T>(fn: () => Promise<T>): Promise<T> {
 
 function workTimeMinutes(content: string): number | null {
   const line = content.split('\n').find((l) => l.startsWith('K2-1001,work_time'));
-  return line ? Number(line.split(',')[5]) : null;
+  return line ? Number(line.split(',')[6]) : null;
 }
 
 describe('K-02: konfigurierbare Monats-Zuordnung der Grenzschicht', () => {

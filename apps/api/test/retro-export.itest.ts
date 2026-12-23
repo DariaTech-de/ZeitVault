@@ -113,11 +113,11 @@ describe('F-04: Retro-Differenz im Folgemonat, Ursprungsmonat unangetastet', () 
       mappings.set({ category: 'work_time', lohnart: '100', retroLohnart: '900' }),
     );
     const march = await asTenant(() => exportService.runPayroll('2026-03-01', '2026-03-31'));
-    expect(march.content).toContain('RT-1001,work_time,900,,,120,minutes,,2026-01');
+    expect(march.content).toContain('RT-1001,work_time,900,,,,120,minutes,,2026-01');
 
     const january = await asTenant(() => exportService.runPayroll('2026-01-01', '2026-01-31'));
     expect(january.content).toBe(januaryBefore);
-    expect(january.content).toContain('RT-1001,work_time,100,,,480,minutes');
+    expect(january.content).toContain('RT-1001,work_time,100,,,,480,minutes');
   });
 
   it('der Februar-Export (vor der Korrektur eingefroren) zeigt KEINE Differenz', async () => {
