@@ -17,12 +17,14 @@ Verbindliche Quelle der Architektur ist [`../ARCHITEKTUR.md`](../ARCHITEKTUR.md)
 | [`VVT-ROPA.md`](VVT-ROPA.md) | Verzeichnis von Verarbeitungstaetigkeiten (Art. 30 DSGVO), ausgefuellt fuer die umgesetzten Verarbeitungen (V1-V6). | Erstellt - 2026-06-26 |
 | [`DSFA.md`](DSFA.md) | Bausteine der Datenschutz-Folgenabschaetzung (Art. 35 DSGVO) zu Beschaeftigten-Zeit-/Standortdaten. | Erstellt - 2026-06-26 |
 | [`ZERTIFIZIERUNG-READINESS.md`](ZERTIFIZIERUNG-READINESS.md) | Readiness-Mapping der Kontrollen auf Pentest/BSI C5/ISO 27001 und offene Punkte. | Erstellt - 2026-06-26 |
+| [`AVV-VORLAGE.md`](AVV-VORLAGE.md) | Vorlage fuer den Auftragsverarbeitungsvertrag (Art. 28 DSGVO) im SaaS-Betrieb; Platzhalter je Kunde, Anlage 1 = TOM, Anlage 2 = Subunternehmer (je Kunde zu befuellen). Ersetzt keine Rechtsberatung. | Erstellt - 2026-12-23 |
+| [`TOM.md`](TOM.md) | Technische und organisatorische Maßnahmen (Art. 32 DSGVO) inkl. verbindlicher Betriebsvorgabe zur Verschluesselung at rest (Cloud-Volumes/S3-SSE bzw. LUKS/dm-crypt im Self-Host, verschluesselte Backups). | Erstellt - 2026-12-23 |
 
 ## Weitere abzulegende Artefakte
 
 Hier werden ergaenzend die folgenden Compliance-Artefakte abgelegt; sie sind teils noch zu erstellen oder zu beschaffen:
 
-- **AVV-Vorlage** - Vorlage fuer den Auftragsverarbeitungsvertrag fuer den SaaS-Betrieb, **inkl. Subunternehmerliste** (Hosting, KMS, eAU-Gateway u. a.).
+- **Subunternehmerliste zur AVV-Vorlage** (Anlage 2: Hosting, KMS, eAU-Gateway u. a.) - die Vorlage selbst liegt vor ([`AVV-VORLAGE.md`](AVV-VORLAGE.md)); die Liste ist je Einsatz zu befuellen.
 - **Offizielle DATEV-Schnittstellenbeschreibung** - maßgebliche Referenz fuer die Feldlayouts des Lohn-Exports; ueber DATEV zu beziehen und hier als verbindliche Quelle zu hinterlegen, bevor das konkrete DATEV-Format gebaut wird (Architektur Paragraf 15, Paragraf 20).
 - **Verzeichnis von Verarbeitungstaetigkeiten (VVT/RoPA)** und **DSFA-Bausteine** - als Vorlagen erstellt (siehe Index); je Einsatz/Mandant zu vervollstaendigen.
 

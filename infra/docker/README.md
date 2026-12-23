@@ -30,3 +30,18 @@ pnpm --filter @zeitvault/ledger db:migrate
 - Für große Installationen: Helm/Kubernetes statt Compose (siehe [`../helm`](../helm)).
 
 **Architektur:** siehe [Paragraf 16 – Infrastruktur & DevOps](../../docs/ARCHITEKTUR.md).
+
+## Verschlüsselung at rest (Pflicht vor Produktivsetzung)
+
+ZeitVault darf produktiv **nur auf verschlüsselten Datenträgern**
+betrieben werden (H-05; verbindliche Vorgabe in
+[`../../docs/compliance/TOM.md`](../../docs/compliance/TOM.md),
+Abschnitt 1.4). Checkliste:
+
+1. Alle Volumes/Pfade für `postgres`, `seaweedfs`/MinIO und Backups
+   liegen auf Full-Disk-/Volume-Verschlüsselung (z. B. LUKS/dm-crypt);
+   PostgreSQL selbst bietet keine Datei-Verschlüsselung (keine TDE).
+2. Backups sind verschlüsselt (Backup-Repository oder Ziel-Volume);
+   Schlüssel liegen getrennt in OpenBao bzw. als SOPS-Datei – nie im Repo.
+3. TLS 1.3 an der Außenkante ist aktiv (Caddy-Konfiguration in
+   [`caddy/`](caddy)).
