@@ -24,7 +24,7 @@ export class ExportController {
 
   /** GoBD-Prüfexport der Stempel-Rohdaten im Zeitraum (nur Vorgesetzte/Administration). */
   @Post('gobd')
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async gobd(
     @Query('from') from: string,
     @Query('to') to: string,
@@ -75,14 +75,14 @@ export class ExportController {
 
   /** Protokoll der durchgeführten Exporte (nur Vorgesetzte/Administration). */
   @Get()
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async list(): Promise<ExportJobRow[]> {
     return this.exports.list();
   }
 
   /** Ein Export inkl. aufbewahrtem Inhalt (F-05: Byte-Anker der Reproduzierbarkeit). */
   @Get(':id')
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async get(@Param('id') id: string): Promise<ExportJobRow> {
     const job = await this.exports.getJob(z.string().uuid().parse(id));
     if (!job) throw new NotFoundException('Export nicht gefunden.');

@@ -44,7 +44,7 @@ export class ReportingController {
 
   /** Verstoßreport ueber alle Mitarbeitenden (nur Vorgesetzte/Administration). */
   @Get('violations')
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async violations(@Query('from') from: string, @Query('to') to: string): Promise<ViolationEntry[]> {
     return this.reporting.violations(isoDateSchema.parse(from), isoDateSchema.parse(to));
   }
@@ -52,14 +52,14 @@ export class ReportingController {
   /** Saldenliste aller Mitarbeitenden (nur Vorgesetzte/Administration). */
   /** Sonn-/Feiertagsruhe B-06 (Ersatzruhetag-Fristen, freie Sonntage). */
   @Get('sunday-rest')
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async sundayRest(@Query('year') year: string): Promise<SundayRestEntry[]> {
     return this.reporting.sundayRestReport(z.coerce.number().int().min(2000).max(2100).parse(year));
   }
 
   /** Durchschnittspruefung B-01/B-04 zum Stichtag (rueckblickendes Fenster). */
   @Get('averaging')
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async averaging(@Query('to') to: string): Promise<AveragingEntry[]> {
     return this.reporting.workingTimeAverages(isoDateSchema.parse(to));
   }
@@ -72,7 +72,7 @@ export class ReportingController {
 
   /** G-04: Erfassungsluecken > 7 Tage (Paragraf 17 MiLoG / Paragraf 16 ArbZG). */
   @Get('recording-gaps')
-  @Roles('manager', 'admin')
+  @Roles('manager', 'admin', 'auditor')
   async recordingGaps(
     @Query('from') from: string,
     @Query('to') to: string,
