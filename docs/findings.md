@@ -219,3 +219,31 @@ im passenden Schnitt bearbeitet.
     Stundenzettels (die Modell-Gültigkeit `valid_from/to` begrenzt das
     nur grob). Teil des bekannten Stammdaten-Historie-Themas (Nr. 9/15,
     26). Die ArbZG-Bewertung ist davon unberührt.
+
+## Aus Schnitt 9 (2026-12-23)
+
+34. **Kostenstellen-Split gilt nicht für Retro-Differenzzeilen**: Die
+    Retro-Deltas (F-04) werden je (Personalnummer, Kategorie, Einheit)
+    gebildet; eine Differenz-Minute lässt sich keiner einzelnen
+    Projektbuchung mehr zuordnen. Retro-Zeilen laufen daher ohne
+    Arbeitszeit-Kostenstelle (nur Mapping-KST). Falls Kostenrechnung je
+    Retro-Zeile gebraucht wird: PO-Entscheidung über ein Verfahren
+    (z. B. anteilig nach dem Split der Ursprungsperiode).
+
+35. **Projektbuchungen sind Zuordnungs-, keine Bewertungsquelle**: Im
+    Lohnexport werden Projektminuten auf das aus `stamp_events` bewertete
+    Arbeitszeitvolumen gekappt; Überbuchung (mehr Projektminuten als
+    gearbeitete Zeit) wird nicht gemeldet, nur stillschweigend gekappt.
+    Ein Prüfbericht „Projektbuchung > Arbeitszeit" wäre ein sinnvoller
+    Folgeausbau.
+
+36. **AVV-Anlage 2 (Subunternehmerliste) offen**: Die AVV-Vorlage und die
+    TOM-Dokumentation liegen vor; die konkrete Liste der
+    Unterauftragnehmer (Hosting, KMS, eAU-Gateway) ist eine
+    DariaTech-Produkt-/Einkaufsentscheidung und je Einsatz zu befüllen.
+
+37. **time_entries-Altbestand**: Mit der A-01-Konsolidierung (ADR-0017)
+    bleibt die Tabelle `time_entries` als Altbestand erhalten (GoBD,
+    append-only). Vor Produktivgängen mit Bestandsdaten ist zu
+    entscheiden, ob Altbestände einmalig in `stamp_events` nachmigriert
+    werden oder dauerhaft als reines Archiv verbleiben.
