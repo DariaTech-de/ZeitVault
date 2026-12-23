@@ -399,15 +399,29 @@ export class VacationService {
       stateCode: (resolved.countryCode === 'DE' ? resolved.stateCode : null) as Bundesland | null,
       municipalHolidayKeys: resolved.municipalHolidayKeys,
     };
-    let takenDays = 0;
+    // Tagesmengen-Logik: genommene Urlaubs-ARBEITSTAGE abzueglich der Tage,
+    // die von genehmigter Krankheit MIT AU-Nachweis ueberdeckt sind
+    // (E-05, Paragraf 9 BUrlG: Nachgewaehrung).
+    const vacationDays = new Set<string>();
     for (const a of absences) {
       if (a.type !== 'vacation') continue;
       const iv = clip(a);
       if (!iv) continue;
-      takenDays += countWorkingDays(iv.from, iv.to, (iso) =>
-        isHolidayAtLocation(iso, holidayLocation),
-      );
+      for (let d = iv.from; d <= iv.to; d = addIso(d, 1)) {
+        if (countWorkingDays(d, d, (iso) => isHolidayAtLocation(iso, holidayLocation)) === 1) {
+          vacationDays.add(d);
+        }
+      }
     }
+    for (const a of absences) {
+      if (a.type !== 'sick' || !a.certificate) continue;
+      const iv = clip(a);
+      if (!iv) continue;
+      for (let d = iv.from; d <= iv.to; d = addIso(d, 1)) {
+        vacationDays.delete(d);
+      }
+    }
+    const takenDays = vacationDays.size;
     return { entitlementDays: entitlement.days, reductionTwelfths, takenDays };
   }
 }

@@ -39,6 +39,7 @@ export class AbsenceService {
           type: input.type,
           fromDate: input.from,
           toDate: input.to,
+          certificate: input.certificate ?? false,
           reason: input.reason ?? null,
         })
         .returning();
@@ -117,6 +118,43 @@ export class AbsenceService {
       subjectId: row.id,
       payload: { status: row.status, ...(input.note ? { note: input.note } : {}) },
     });
+    // E-05 (Paragraf 9 BUrlG): genehmigte Krankheit MIT AU-Nachweis, die
+    // genehmigten Urlaub ueberlappt, wird nachgewaehrt - die Urlaubsrechnung
+    // zaehlt die Tage automatisch nicht (VacationService); hier wird die
+    // Nachgewaehrung als lohnrelevantes Ereignis protokolliert.
+    if (input.action === 'approve' && row.type === 'sick' && row.certificate) {
+      const overlapping = await this.db.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+        return tx
+          .select({ id: absenceRequests.id })
+          .from(absenceRequests)
+          .where(
+            and(
+              eq(absenceRequests.tenantId, ctx.tenantId),
+              eq(absenceRequests.employeeId, row.employeeId),
+              eq(absenceRequests.type, 'vacation'),
+              eq(absenceRequests.status, 'approved'),
+              sql`${absenceRequests.fromDate} <= ${row.toDate}`,
+              sql`${absenceRequests.toDate} >= ${row.fromDate}`,
+            ),
+          );
+      });
+      if (overlapping.length > 0) {
+        await this.audit.append({
+          tenantId: ctx.tenantId,
+          action: 'absence.sick_recredit',
+          actorId: ctx.userId,
+          subjectType: 'absence_request',
+          subjectId: row.id,
+          payload: {
+            employeeId: row.employeeId,
+            from: row.fromDate,
+            to: row.toDate,
+            overlappingVacationIds: overlapping.map((o) => o.id).join(','),
+          },
+        });
+      }
+    }
     return row;
   }
 

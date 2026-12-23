@@ -600,6 +600,8 @@ export const absenceRequests = pgTable(
     fromDate: date('from_date').notNull(),
     toDate: date('to_date').notNull(),
     status: absenceStatus('status').notNull().default('requested'),
+    /** E-05: AU-Nachweis liegt vor (Voraussetzung der Nachgewaehrung). */
+    certificate: boolean('certificate').notNull().default(false),
     reason: text('reason'),
     approverId: varchar('approver_id', { length: 128 }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),

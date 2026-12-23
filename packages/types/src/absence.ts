@@ -26,6 +26,8 @@ export const createAbsenceRequestSchema = z
     from: isoDateSchema,
     to: isoDateSchema,
     reason: z.string().max(500).optional(),
+    /** E-05: AU-Nachweis liegt vor (nur fuer Krankheit relevant). */
+    certificate: z.boolean().optional(),
   })
   .refine((value) => value.from <= value.to, {
     message: 'from muss <= to sein',

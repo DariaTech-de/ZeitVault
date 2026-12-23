@@ -218,3 +218,65 @@ describe('E-04: Hinweis, Versandnachweis, Verfall nur mit Nachweis', () => {
     ).rejects.toThrow(/append-only/i);
   });
 });
+
+// E-05 (Paragraf 9 BUrlG): Krankheit waehrend des Urlaubs - mit AU-Nachweis
+// werden die betroffenen Urlaubstage automatisch nachgewaehrt (nicht auf den
+// Urlaub angerechnet).
+describe('E-05: Krankheit im Urlaub wird mit AU-Nachweis nachgewaehrt', () => {
+  async function withVacation(pn: string): Promise<string> {
+    const emp = await makeEmployee(pn, '2026-01-01');
+    await asTenant(() =>
+      vacation.setProfile({ employeeId: emp, validFrom: '2026-01-01', workdaysPerWeek: 5 }),
+    );
+    // Urlaub Mo 03.08. - Fr 14.08.2026 = 10 Arbeitstage (BY: keine Feiertage).
+    const req = await asTenant(() =>
+      absence.createRequest({ employeeId: emp, type: 'vacation', from: '2026-08-03', to: '2026-08-14' }),
+    );
+    await asTenant(() => absence.decide({ id: req.id, action: 'approve' }));
+    return emp;
+  }
+
+  it('AK: AU im Urlaubszeitraum bucht die betroffenen Tage zurueck', async () => {
+    const emp = await withVacation('VAC-4001');
+    // Krank Do 06.08. - Mo 10.08. (AU-Nachweis): Do+Fr+Mo = 3 Arbeitstage.
+    const sick = await asTenant(() =>
+      absence.createRequest({
+        employeeId: emp,
+        type: 'sick',
+        from: '2026-08-06',
+        to: '2026-08-10',
+        certificate: true,
+      }),
+    );
+    await asTenant(() => absence.decide({ id: sick.id, action: 'approve' }));
+    const s = await asTenant(() => vacation.summary(emp, 2026));
+    expect(s.takenDays).toBe(7); // 10 - 3 nachgewaehrt
+    expect(s.remainingDays).toBe(13);
+  });
+
+  it('ohne AU-Nachweis keine Nachgewaehrung', async () => {
+    const emp = await withVacation('VAC-4002');
+    const sick = await asTenant(() =>
+      absence.createRequest({ employeeId: emp, type: 'sick', from: '2026-08-06', to: '2026-08-10' }),
+    );
+    await asTenant(() => absence.decide({ id: sick.id, action: 'approve' }));
+    const s = await asTenant(() => vacation.summary(emp, 2026));
+    expect(s.takenDays).toBe(10);
+  });
+
+  it('AU ausserhalb des Urlaubszeitraums aendert nichts', async () => {
+    const emp = await withVacation('VAC-4003');
+    const sick = await asTenant(() =>
+      absence.createRequest({
+        employeeId: emp,
+        type: 'sick',
+        from: '2026-09-07',
+        to: '2026-09-09',
+        certificate: true,
+      }),
+    );
+    await asTenant(() => absence.decide({ id: sick.id, action: 'approve' }));
+    const s = await asTenant(() => vacation.summary(emp, 2026));
+    expect(s.takenDays).toBe(10);
+  });
+});
