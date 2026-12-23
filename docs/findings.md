@@ -193,3 +193,15 @@ im passenden Schnitt bearbeitet.
     aus `employees`). Eine Fremd-ID bewirkt nichts Schädliches (die
     Vertretung greift nur, wenn sich genau diese ID anmeldet), aber eine
     Existenzprüfung gegen das IdM wäre sauberer.
+
+31. **G-02-AK weicht bewusst vom Bestand ab (Meldung, keine stille
+    Andersbauung)**: Die AK verlangt Soft-Delete-Spalten `voided_at`/
+    `voided_by`/`void_reason` AM Datensatz. Das wäre ein UPDATE des
+    Originals und kollidiert mit Kern-Invariante 1 (TimeEntry/StampEvent
+    sind append-only, DB-Trigger verhindert UPDATE/DELETE). Umgesetzt ist
+    das fachlich äquivalente Storno-Muster: neues Event mit
+    `corrects_event_id` + Pflicht-Grund (= void_reason), Original bleibt
+    unverändert bestehen, Akteur und Zeitpunkt stehen im AuditEvent
+    (= voided_by/voided_at). Falls Auswertungen eine Void-Sicht brauchen,
+    wäre sie als VIEW ableitbar (kein Schreibpfad). Bitte AK bestätigen
+    oder anpassen.
