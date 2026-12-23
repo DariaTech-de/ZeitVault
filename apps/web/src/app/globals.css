@@ -13,7 +13,7 @@
   --surface-3: #eef2f7;
   --ink: #1b2733;
   --ink-muted: #5b6b7b;
-  --ink-faint: #8695a5;
+  --ink-faint: #5d6d80; /* AA-Kontrast (J-05): >=4.5:1 auf bg und surface */
   --line: #d7dde5;
   --line-strong: #c2cad4;
   --primary: #0064d9;
@@ -39,7 +39,7 @@
     --surface-3: #27333e;
     --ink: #e7edf4;
     --ink-muted: #a2b2c2;
-    --ink-faint: #748899;
+    --ink-faint: #8fa3b5; /* AA-Kontrast (J-05) auch auf surface */
     --line: #313d49;
     --line-strong: #3d4b59;
     --primary: #4aa6ff;
@@ -61,7 +61,7 @@
 /* Expliziter Theme-Umschalter überschreibt die OS-Präferenz in beide Richtungen. */
 :root[data-theme="light"] {
   --bg: #eef1f5; --surface: #ffffff; --surface-2: #f6f8fb; --surface-3: #eef2f7;
-  --ink: #1b2733; --ink-muted: #5b6b7b; --ink-faint: #8695a5;
+  --ink: #1b2733; --ink-muted: #5b6b7b; --ink-faint: #5d6d80; /* AA-Kontrast (J-05): >=4.5:1 auf bg und surface */
   --line: #d7dde5; --line-strong: #c2cad4;
   --primary: #0064d9; --primary-hover: #0053b6; --on-primary: #ffffff; --primary-weak: #e7f0fd;
   --teal: #0a8f8a; --teal-weak: #e2f2f1;
@@ -73,7 +73,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #0f151b; --surface: #1b232c; --surface-2: #212b35; --surface-3: #27333e;
-  --ink: #e7edf4; --ink-muted: #a2b2c2; --ink-faint: #748899;
+  --ink: #e7edf4; --ink-muted: #a2b2c2; --ink-faint: #8fa3b5; /* AA-Kontrast (J-05) auch auf surface */
   --line: #313d49; --line-strong: #3d4b59;
   --primary: #4aa6ff; --primary-hover: #6bb8ff; --on-primary: #062138; --primary-weak: #17324b;
   --teal: #37c3bb; --teal-weak: #123433;

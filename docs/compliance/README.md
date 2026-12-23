@@ -19,6 +19,7 @@ Verbindliche Quelle der Architektur ist [`../ARCHITEKTUR.md`](../ARCHITEKTUR.md)
 | [`ZERTIFIZIERUNG-READINESS.md`](ZERTIFIZIERUNG-READINESS.md) | Readiness-Mapping der Kontrollen auf Pentest/BSI C5/ISO 27001 und offene Punkte. | Erstellt - 2026-06-26 |
 | [`AVV-VORLAGE.md`](AVV-VORLAGE.md) | Vorlage fuer den Auftragsverarbeitungsvertrag (Art. 28 DSGVO) im SaaS-Betrieb; Platzhalter je Kunde, Anlage 1 = TOM, Anlage 2 = Subunternehmer (je Kunde zu befuellen). Ersetzt keine Rechtsberatung. | Erstellt - 2026-12-23 |
 | [`TOM.md`](TOM.md) | Technische und organisatorische Maßnahmen (Art. 32 DSGVO) inkl. verbindlicher Betriebsvorgabe zur Verschluesselung at rest (Cloud-Volumes/S3-SSE bzw. LUKS/dm-crypt im Self-Host, verschluesselte Backups). | Erstellt - 2026-12-23 |
+| [`BARRIEREFREIHEIT.md`](BARRIEREFREIHEIT.md) | Barrierefreiheit der Mitarbeiter-Oberflaechen (WCAG 2.1 AA, BFSG-Kontext): Audit-Verfahren (axe, `apps/web/a11y/audit.mjs`), Stand und offene manuelle Pruefung. | Erstellt - 2026-12-23 |
 
 ## Weitere abzulegende Artefakte
 

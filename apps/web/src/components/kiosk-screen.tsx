@@ -260,7 +260,7 @@ export function KioskScreen() {
           <button
             type="button"
             onClick={saveToken}
-            className="w-full rounded-xl bg-teal-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-400"
+            className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-600"
           >
             Terminal aktivieren
           </button>
@@ -463,7 +463,7 @@ function IdleCard({
         type="button"
         disabled={busy || value.trim().length < 1}
         onClick={onSubmit}
-        className="mt-4 w-full rounded-2xl bg-teal-500 px-4 py-3.5 text-base font-semibold text-white transition hover:bg-teal-400 disabled:opacity-40"
+        className="mt-4 w-full rounded-2xl bg-teal-700 px-4 py-3.5 text-base font-semibold text-white transition hover:bg-teal-600 disabled:opacity-40"
       >
         {busy ? 'Prüfe …' : 'Weiter'}
       </button>
