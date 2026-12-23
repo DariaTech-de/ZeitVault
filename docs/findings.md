@@ -173,3 +173,23 @@ im passenden Schnitt bearbeitet.
 27. **auditor-Rolle existiert, H-03 (Betriebsrats-Sicht) weiter offen**:
     Eine BR-Rolle mit aggregiertem Lesezugriff (k ≥ 5) wäre auf derselben
     Matrix-Grundlage (H-02) klein umsetzbar.
+
+## Aus Schnitt 7 (2026-12-23)
+
+28. **`auditDiff` bisher nur am Employee-Update-Pfad**: Weitere mutierende
+    Stammdaten-Pfade (Einsatzort-Deaktivierung, Org-Zuordnung,
+    Urlaubsprofil-Upsert, Analytics-Einstellung) auditieren den neuen
+    Wert, nicht den Diff. Das Muster (`audit-diff.ts`) ist vorhanden und
+    sollte dort nachgezogen werden.
+
+29. **Eskalationslauf ist API-getriggert**: `POST /absences/escalations/run`
+    muss von außen angestoßen werden (Cron/BullMQ-Job fehlt im Produkt).
+    Für den Betrieb gehört ein wiederkehrender Job in die
+    Deployment-Vorlagen (infra), sonst eskaliert nichts automatisch.
+
+30. **Delegations-Identität ist die Auth-User-ID**: `approver_delegations`
+    prüft nicht, ob `delegate_id` ein existierender Mitarbeiter/Benutzer
+    des Mandanten ist (Genehmiger-Identitäten kommen aus Keycloak, nicht
+    aus `employees`). Eine Fremd-ID bewirkt nichts Schädliches (die
+    Vertretung greift nur, wenn sich genau diese ID anmeldet), aber eine
+    Existenzprüfung gegen das IdM wäre sauberer.
