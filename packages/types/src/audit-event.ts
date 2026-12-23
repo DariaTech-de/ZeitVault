@@ -33,6 +33,7 @@ export const auditActionSchema = z.enum([
   'vacation.notice_sent',
   'absence.sick_recredit',
   'analytics.configure',
+  'gdpr.export',
   'retention.block',
   'retention.anonymize',
   'retention.purge',

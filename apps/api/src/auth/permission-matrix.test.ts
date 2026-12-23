@@ -130,6 +130,7 @@ const EXPECTED: Record<string, string> = {
   'GET /reports/balances': 'admin,manager',
   'GET /reports/recording-gaps': 'admin,auditor,manager',
   'GET /reports/surcharges': 'admin',
+  'GET /retention/employees/:id/gdpr-export': 'admin',
   'POST /retention/employees/:id/block': 'admin',
   'POST /retention/employees/:id/anonymize': 'admin',
   'GET /retention/due': 'admin',

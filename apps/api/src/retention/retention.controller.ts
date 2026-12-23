@@ -18,6 +18,13 @@ export class RetentionController {
   constructor(private readonly retention: RetentionService) {}
 
   /** Mitarbeitende:n sperren (Austritt/Löschanfrage); setzt die Aufbewahrungsfrist. */
+  /** H-04: Art.-15-Auskunftsexport je Betroffenem (nur Administration). */
+  @Get('employees/:id/gdpr-export')
+  @Roles('admin')
+  async gdprExport(@Param('id') id: string): Promise<unknown> {
+    return this.retention.gdprExport(uuidSchema.parse(id));
+  }
+
   @Post('employees/:id/block')
   @Roles('admin')
   async block(@Param('id') id: string, @Body() body: unknown): Promise<EmployeeRow> {
