@@ -21,6 +21,7 @@ import type {
   CreateRuleSet,
 } from '@zeitvault/types';
 import { AuditClient } from '../audit/audit.client';
+import { checksum } from '../export/export.serialize';
 import { TenantContextService } from '../common/tenant-context.service';
 import {
   type CollectiveAgreementRow,
@@ -373,6 +374,110 @@ export class RulesService {
   }
 
   /** Deaktiviert einen Regelsatz (kein DELETE; Historie bleibt, G-02). */
+  /**
+   * G-06: Verfahrensdokumentation als systemseitig generiertes Artefakt -
+   * der Regelstand zum Stichtag. Deterministisch (gleicher Bestand +
+   * Stichtag = gleiche Pruefsumme); Zeilen sind nach Ebene/Name sortiert,
+   * der Erzeugungszeitpunkt geht NICHT in die Pruefsumme ein.
+   */
+  async statement(asOf: string): Promise<{
+    asOf: string;
+    generatedAt: string;
+    checksum: string;
+    ruleSetCount: number;
+    markdown: string;
+  }> {
+    const ctx = this.tenantContext.require();
+    const { sets, agreements, groups } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const sets = await tx
+        .select()
+        .from(ruleSets)
+        .where(eq(ruleSets.tenantId, ctx.tenantId));
+      const agreements = await tx
+        .select()
+        .from(collectiveAgreements)
+        .where(eq(collectiveAgreements.tenantId, ctx.tenantId));
+      const groups = await tx
+        .select()
+        .from(employeeGroups)
+        .where(eq(employeeGroups.tenantId, ctx.tenantId));
+      return { sets, agreements, groups };
+    });
+    // HEUTIGER Wissensstand ueber die am Stichtag gueltigen Regeln:
+    // fachliche Gueltigkeit am Stichtag, deaktivierte Saetze zaehlen nicht
+    // (ADR-0022: Deaktivierung wirkt auf offene Zeitraeume zurueck). Fuer den
+    // Wissensstand EINER EINGEFRORENEN Periode gilt loadActiveRuleSets(asOf).
+    const activeAtAsOf = sets.filter(
+      (r) =>
+        r.validFrom <= asOf &&
+        (r.validTo === null || r.validTo >= asOf) &&
+        r.deactivatedAt === null &&
+        r.active,
+    );
+    const agreementName = new Map(agreements.map((a) => [a.id, a.name]));
+    const groupName = new Map(groups.map((g) => [g.id, g.name]));
+    const layerOrder: Record<string, number> = {
+      collective_agreement: 0,
+      works_agreement: 1,
+      individual: 2,
+    };
+    const sorted = [...activeAtAsOf].sort((a, b) =>
+      layerOrder[a.layer] !== layerOrder[b.layer]
+        ? (layerOrder[a.layer] ?? 9) - (layerOrder[b.layer] ?? 9)
+        : a.name.localeCompare(b.name),
+    );
+    const layerLabel: Record<string, string> = {
+      collective_agreement: 'Tarifvertrag',
+      works_agreement: 'Betriebsvereinbarung',
+      individual: 'Individuell',
+    };
+    const lines: string[] = [
+      `# Regelstand zum Stichtag ${asOf}`,
+      '',
+      'Systemseitig generierte Verfahrensdokumentation (GoBD): aktive',
+      'Regelsaetze dieses Mandanten zum Stichtag. Baseline ist das Gesetz',
+      '(ArbZG-Regelpaket ARBZG_2026_V1; fuer Minderjaehrige JArbSchG-Paket',
+      'JARBSCHG_2026_V1, Auswahl ueber das Geburtsdatum). Abweichungen gelten',
+      'nach dem Guenstigkeitsprinzip in der Schichtung Gesetz -> Tarifvertrag',
+      '-> Betriebsvereinbarung -> individuell (B-09).',
+      '',
+      `Aktive Regelsaetze: ${sorted.length}`,
+      '',
+    ];
+    for (const r of sorted) {
+      lines.push(`## ${layerLabel[r.layer] ?? r.layer}: ${r.name}`);
+      lines.push('');
+      lines.push(`- Gueltig: ${r.validFrom} bis ${r.validTo ?? 'unbefristet'}`);
+      if (r.collectiveAgreementId) {
+        lines.push(
+          `- Referenz-Vereinbarung: ${agreementName.get(r.collectiveAgreementId) ?? r.collectiveAgreementId}`,
+        );
+      }
+      if (r.employeeGroupId) {
+        lines.push(`- Geltungsbereich: Gruppe ${groupName.get(r.employeeGroupId) ?? r.employeeGroupId}`);
+      } else if (r.employeeId) {
+        lines.push(`- Geltungsbereich: individuell (Mitarbeiter-ID ${r.employeeId})`);
+      } else {
+        lines.push('- Geltungsbereich: alle Mitarbeitenden des Mandanten');
+      }
+      lines.push('- Parameter (Abweichungen von der Baseline):');
+      const params = Object.entries(r.params).sort(([a], [b]) => a.localeCompare(b));
+      for (const [key, value] of params) {
+        lines.push(`  - ${key}: ${String(value)}`);
+      }
+      lines.push('');
+    }
+    const markdown = lines.join('\n');
+    return {
+      asOf,
+      generatedAt: new Date().toISOString(),
+      checksum: checksum(markdown),
+      ruleSetCount: sorted.length,
+      markdown,
+    };
+  }
+
   async deactivateRuleSet(id: string): Promise<RuleSetRow> {
     const ctx = this.tenantContext.require();
     const row = await this.tx(async (tx, tenantId) => {

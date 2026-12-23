@@ -153,6 +153,7 @@ const EXPECTED: Record<string, string> = {
   'GET /rules/groups': 'admin,manager',
   'POST /rules/groups/assignments': 'admin',
   'GET /rules/reprocessing-runs': 'admin,manager',
+  'GET /rules/statement': 'admin,auditor',
   'GET /rules/effective': 'admin,manager',
   'POST /stamp/clock-in': '*',
   'POST /stamp/break-start': '*',

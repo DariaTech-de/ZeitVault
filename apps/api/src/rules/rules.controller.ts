@@ -121,6 +121,19 @@ export class RulesController {
    * Wirksame Parameter + Herkunft je Parameter fuer ein Datum (B-09-AK:
    * Aufloesungsreihenfolge dokumentiert und nachvollziehbar).
    */
+  /** G-06: Verfahrensdoku-Artefakt - Regelstand zum Stichtag (deterministisch). */
+  @Get('statement')
+  @Roles('admin', 'auditor')
+  async statement(@Query('asOf') asOf: string): Promise<{
+    asOf: string;
+    generatedAt: string;
+    checksum: string;
+    ruleSetCount: number;
+    markdown: string;
+  }> {
+    return this.rules.statement(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(asOf));
+  }
+
   @Get('effective')
   @Roles('manager', 'admin')
   async effective(
