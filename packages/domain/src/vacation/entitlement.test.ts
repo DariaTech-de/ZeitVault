@@ -69,3 +69,77 @@ describe('E-01: 24 Werktage Basis, Umrechnung auf die Wochenverteilung', () => {
     ).toThrow();
   });
 });
+
+// E-02: Anteilige Berechnung bei Ein-/Austritt (Zwoelftelung, Paragraf 5
+// BUrlG; Wartezeit 6 Monate, Paragraf 4). Zusammenfassung der gesetzlichen
+// Mechanik - ersetzt keine Rechtsberatung.
+describe('E-02: Ein-/Austritt (Zwoelftelung, Wartezeit, Aufrundung)', () => {
+  const fiveDays = [{ from: '2026-01-01', to: null, workdaysPerWeek: 5 }];
+
+  it('AK: Eintritt 15.07. -> 5 volle Beschaeftigungsmonate -> 5/12 von 20 = 8,33 Tage', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      hiredAt: '2026-07-15',
+      distributions: [{ from: '2026-07-15', to: null, workdaysPerWeek: 5 }],
+    });
+    expect(r.days).toBe(8.33);
+  });
+
+  it('AK: Austritt 15.07. nach erfuellter Wartezeit -> VOLLER Jahresanspruch (zweite Jahreshaelfte)', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      hiredAt: '2020-03-01',
+      leftAt: '2026-07-15',
+      distributions: [{ from: '2026-01-01', to: '2026-07-15', workdaysPerWeek: 5 }],
+    });
+    expect(r.days).toBe(20);
+  });
+
+  it('Austritt 15.06. (erste Jahreshaelfte) -> 5 volle Monate -> 8,33 Tage', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      hiredAt: '2020-03-01',
+      leftAt: '2026-06-15',
+      distributions: [{ from: '2026-01-01', to: '2026-06-15', workdaysPerWeek: 5 }],
+    });
+    expect(r.days).toBe(8.33);
+  });
+
+  it('Paragraf 5 Abs. 2: Bruchteile >= 0,5 werden auf volle Tage aufgerundet (4/12 von 20 = 6,67 -> 7)', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      hiredAt: '2026-08-15',
+      distributions: [{ from: '2026-08-15', to: null, workdaysPerWeek: 5 }],
+    });
+    expect(r.days).toBe(7);
+  });
+
+  it('Eintritt in der ersten Jahreshaelfte mit im Jahr erfuellter Wartezeit -> voller Anspruch', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      hiredAt: '2026-03-01',
+      distributions: [{ from: '2026-03-01', to: null, workdaysPerWeek: 5 }],
+    });
+    expect(r.days).toBe(20);
+  });
+
+  it('Austritt vor erfuellter Wartezeit -> Zwoelftelung (Eintritt 01.02., Austritt 20.05. -> 3/12)', () => {
+    const r = computeVacationEntitlement({
+      year: 2026,
+      hiredAt: '2026-02-01',
+      leftAt: '2026-05-20',
+      distributions: [{ from: '2026-02-01', to: '2026-05-20', workdaysPerWeek: 5 }],
+    });
+    expect(r.days).toBe(5); // 20 x 3/12 = 5
+  });
+
+  it('Verteilung muss nur den Beschaeftigungszeitraum im Jahr abdecken', () => {
+    expect(() =>
+      computeVacationEntitlement({
+        year: 2026,
+        hiredAt: '2026-07-15',
+        distributions: fiveDays,
+      }),
+    ).not.toThrow();
+  });
+});

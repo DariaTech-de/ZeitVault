@@ -30,18 +30,26 @@ export interface DistributionPeriod {
 
 export interface VacationEntitlementInput {
   year: number;
-  /** Chronologische, lueckenlose Verteilungs-Abschnitte des Jahres. */
+  /** Chronologische, lueckenlose Verteilungs-Abschnitte des Beschaeftigungszeitraums im Jahr. */
   distributions: DistributionPeriod[];
   /**
    * Jahresurlaub in WERKTAGEN (Mo-Sa-Basis). Gesetzliches Minimum 24
    * (Paragraf 3 BUrlG); vertraglich hoehere Werte zulaessig.
    */
   baseWerktage?: number;
+  /** Eintritt (ISO) oder null/weggelassen, wenn vor Jahresbeginn (E-02). */
+  hiredAt?: string | null;
+  /** Austritt (ISO, letzter Beschaeftigungstag) oder null/weggelassen (E-02). */
+  leftAt?: string | null;
 }
 
 export interface VacationEntitlement {
   /** Anspruch in ARBEITSTAGEN der individuellen Verteilung (Hundertstel-genau). */
   days: number;
+  /** 'full' = voller Jahresanspruch; 'twelfths' = Zwoelftelung (Paragraf 5 BUrlG). */
+  method: 'full' | 'twelfths';
+  /** Volle Beschaeftigungsmonate im Jahr (nur bei Zwoelftelung belegt). */
+  fullMonths?: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -70,11 +78,46 @@ function clampedDays(
   return { from, to, days: inclusiveDays(from, to) };
 }
 
+/** Addiert Monate auf ein ISO-Datum; Monatsueberlauf wird auf den Monatsletzten geklemmt. */
+function addMonthsClamped(iso: string, months: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) throw new Error(`Ungueltiges Datum: '${iso}'.`);
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1 + months;
+  const day = Number(match[3]);
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
+
+/** Volle BESCHAEFTIGUNGSmonate ab `anchor` (inklusiv) bis `end` (inklusiv). */
+function fullEmploymentMonths(anchor: string, end: string): number {
+  let count = 0;
+  // Ein voller Monat i ist [anchor+i Monate, anchor+(i+1) Monate - 1 Tag].
+  while (addDays(addMonthsClamped(anchor, count + 1), -1) <= end) {
+    count += 1;
+    if (count > 12) return 12;
+  }
+  return count;
+}
+
 /**
- * Berechnet den Jahresanspruch in Arbeitstagen der individuellen Verteilung
- * (E-01). Die Verteilungs-Abschnitte muessen das Jahr lueckenlos und
- * ueberlappungsfrei abdecken - Luecken werfen (lautes Scheitern statt
- * stillem Default).
+ * Berechnet den Jahresanspruch in Arbeitstagen der individuellen Verteilung.
+ *
+ * E-01: Basis 24 Werktage (Mo-Sa) x Arbeitstage/6, bei unterjaehrigem
+ * Verteilungswechsel tagesgewichtet. E-02 (Paragraf 4/5 BUrlG, Zusammenfassung,
+ * ersetzt keine Rechtsberatung):
+ * - Zwoelftelung (1/12 je vollem BESCHAEFTIGUNGSmonat) bei (a) Eintritt im
+ *   Jahr ohne im Jahr erfuellbare Wartezeit (Eintritt nach dem 01.07.),
+ *   (b) Austritt vor erfuellter Wartezeit, (c) Austritt in der ERSTEN
+ *   Jahreshaelfte nach erfuellter Wartezeit.
+ * - Austritt in der ZWEITEN Jahreshaelfte nach erfuellter Wartezeit: voller
+ *   Jahresanspruch (gesetzlicher Urlaub; pro-rata-Klauseln fuer uebergesetzliche
+ *   Anteile sind hier nicht modelliert).
+ * - Paragraf 5 Abs. 2: Zwoelftel-Bruchteile >= 0,5 Tag werden auf volle Tage
+ *   aufgerundet; kleinere Bruchteile bleiben erhalten (kein Abrunden).
+ *
+ * Die Verteilungs-Abschnitte muessen den Beschaeftigungszeitraum im Jahr
+ * lueckenlos und ueberlappungsfrei abdecken - sonst lautes Scheitern.
  */
 export function computeVacationEntitlement(input: VacationEntitlementInput): VacationEntitlement {
   const base = input.baseWerktage ?? 24;
@@ -85,23 +128,35 @@ export function computeVacationEntitlement(input: VacationEntitlementInput): Vac
   }
   const yearStart = `${input.year}-01-01`;
   const yearEnd = `${input.year}-12-31`;
-  const daysInYear = inclusiveDays(yearStart, yearEnd);
+  const hired = input.hiredAt ?? null;
+  const left = input.leftAt ?? null;
+  if (hired && left && left < hired) {
+    throw new Error('Austritt liegt vor dem Eintritt.');
+  }
+  const windowFrom = hired && hired > yearStart ? hired : yearStart;
+  const windowTo = left && left < yearEnd ? left : yearEnd;
+  if (windowFrom > windowTo) {
+    return { days: 0, method: 'twelfths', fullMonths: 0 };
+  }
+  const windowDays = inclusiveDays(windowFrom, windowTo);
 
   const sorted = [...input.distributions].sort((a, b) => a.from.localeCompare(b.from));
   if (sorted.length === 0) {
     throw new Error('Keine Wochenverteilung angegeben (E-01).');
   }
 
-  // Zaehler in "Basis x Arbeitstage x Kalendertage"; Nenner 6 x Jahrestage.
+  // Zaehler in "Basis x Arbeitstage x Kalendertage" ueber den
+  // Beschaeftigungszeitraum; der Quotient ist der JAHRES-Anspruch unter der
+  // in diesem Zeitraum geltenden Verteilungsmischung.
   let numerator = 0;
-  let cursor = yearStart;
+  let cursor = windowFrom;
   for (const period of sorted) {
     if (!Number.isInteger(period.workdaysPerWeek) || period.workdaysPerWeek < 1 || period.workdaysPerWeek > 6) {
       throw new Error(
         `Arbeitstage je Woche muessen zwischen 1 und 6 liegen: ${period.workdaysPerWeek}.`,
       );
     }
-    const clamped = clampedDays(period, yearStart, yearEnd);
+    const clamped = clampedDays(period, windowFrom, windowTo);
     if (!clamped) continue;
     if (clamped.from > cursor) {
       throw new Error(
@@ -114,15 +169,44 @@ export function computeVacationEntitlement(input: VacationEntitlementInput): Vac
     numerator += base * period.workdaysPerWeek * clamped.days;
     cursor = addDays(clamped.to, 1);
   }
-  if (cursor <= yearEnd) {
+  if (cursor <= windowTo) {
     throw new Error(
-      `Wochenverteilung endet vor dem Jahresende (${cursor} unabgedeckt, E-01).`,
+      `Wochenverteilung endet vor dem Beschaeftigungsende (${cursor} unabgedeckt, E-01).`,
     );
   }
 
-  // EINE kaufmaennische Rundung auf Hundertstel-Tage.
-  const hundredths = Math.round((numerator * 100) / (6 * daysInYear));
-  return { days: hundredths / 100 };
+  // Wartezeit (Paragraf 4 BUrlG): erfuellt mit Ablauf von 6 Beschaeftigungsmonaten.
+  const waitingFulfilledAt = hired ? addMonthsClamped(hired, 6) : null;
+  const fulfilledByYearEnd =
+    waitingFulfilledAt === null || waitingFulfilledAt <= addDays(yearEnd, 1);
+  const fulfilledByExit =
+    waitingFulfilledAt === null || (left !== null && waitingFulfilledAt <= addDays(left, 1));
+
+  const leftInYear = left !== null && left >= yearStart && left <= yearEnd;
+  const hiredInYear = hired !== null && hired >= yearStart && hired <= yearEnd;
+  const firstHalfEnd = `${input.year}-06-30`;
+
+  let twelfths: number | null = null;
+  if (leftInYear) {
+    if (!fulfilledByExit || windowTo <= firstHalfEnd) {
+      twelfths = fullEmploymentMonths(windowFrom, windowTo);
+    }
+  } else if (hiredInYear && !fulfilledByYearEnd) {
+    twelfths = fullEmploymentMonths(windowFrom, windowTo);
+  }
+
+  if (twelfths === null) {
+    // Voller Anspruch: EINE kaufmaennische Rundung auf Hundertstel-Tage.
+    const hundredths = Math.round((numerator * 100) / (6 * windowDays));
+    return { days: hundredths / 100, method: 'full' };
+  }
+
+  // Zwoelftelung: eine Rundung auf Hundertstel, dann Paragraf 5 Abs. 2.
+  let hundredths = Math.round((numerator * 100 * twelfths) / (6 * windowDays * 12));
+  if (hundredths % 100 >= 50) {
+    hundredths = (Math.floor(hundredths / 100) + 1) * 100;
+  }
+  return { days: hundredths / 100, method: 'twelfths', fullMonths: twelfths };
 }
 
 function addDays(iso: string, delta: number): string {
