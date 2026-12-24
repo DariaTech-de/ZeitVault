@@ -265,3 +265,14 @@ im passenden Schnitt bearbeitet.
     „Woche" im Admin-Dashboard rechnet den Wochenbeginn separat
     (dayOfWeek-Logik im Service). Kein Abrechnungsbezug; eine
     Vereinheitlichung auf `weekStartOf` wäre Kosmetik.
+
+## Aus Schnitt 11 (2026-12-24)
+
+40. **Kug-Nachweis: Soll ohne Feiertagsabzug**: Das Arbeitszeitmodell
+    (A-07) kennt nur Wochentags-Sollwerte, keine Feiertage. Der
+    E-08-Nachweis weist das Modell-Soll daher auch an gesetzlichen
+    Feiertagen aus; die Feiertagsbehandlung (landesabhängig je
+    Einsatzort) müsste als Soll-Minderung ergänzt werden, sobald eine
+    Feiertagsquelle am Arbeitszeitmodell hängt. Im Nachweis ist das
+    transparent (neutrale Datengrundlage, keine Kug-Berechnung);
+    für den Antrag korrigiert der Anwender bzw. ein Folgeausbau.

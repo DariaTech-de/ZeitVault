@@ -105,6 +105,7 @@ const EXPECTED: Record<string, string> = {
   'POST /exports/gobd': 'admin,auditor,manager',
   'POST /exports/payroll': 'admin',
   'GET /exports/payroll-targets': 'admin',
+  'POST /exports/kug-evidence': 'admin',
   'POST /exports/accruals': 'admin',
   'GET /exports/payroll-mapping': 'admin,manager',
   'PUT /exports/payroll-mapping': 'admin',

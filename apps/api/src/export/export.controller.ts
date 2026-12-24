@@ -58,6 +58,16 @@ export class ExportController {
     return this.exports.runPayroll(isoDateSchema.parse(from), isoDateSchema.parse(to), parsedTarget);
   }
 
+  /**
+   * E-08: Kug-Nachweis - Soll-/Ist-Stunden je Mitarbeitendem und Monat.
+   * Lohnrelevante Daten (H-02): nur admin. Keine eigene Kug-Berechnung.
+   */
+  @Post('kug-evidence')
+  @Roles('admin')
+  async kugEvidence(@Query('month') month: string): Promise<ExportResult> {
+    return this.exports.runKugEvidence(z.string().regex(/^\d{4}-\d{2}$/).parse(month));
+  }
+
   /** F-02: registrierte Exportziele (Adapter). */
   @Get('payroll-targets')
   @Roles('admin')

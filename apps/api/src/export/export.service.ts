@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { and, asc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import {
   type DatevMapping,
@@ -30,6 +30,7 @@ import {
   payrollPeriods,
   projectTimeEntries,
   projects,
+  workTimeModels,
   ruleSets,
   stampEvents,
 } from '../db/schema';
@@ -68,7 +69,7 @@ function toStampEvent(row: StampEventRow): StampEvent {
 
 export interface ExportResult {
   jobId: string;
-  kind: 'gobd_time' | 'payroll_generic' | 'accrual_basis';
+  kind: 'gobd_time' | 'payroll_generic' | 'accrual_basis' | 'kug_evidence';
   format: 'csv' | 'json';
   from: string;
   to: string;
@@ -433,6 +434,154 @@ export class ExportService {
    * Retro-Differenzrechnung, F-04). Abwesenheiten kappen analog ueber den
    * Entscheidungszeitpunkt (decided_at).
    */
+  /**
+   * E-08: Kug-Nachweis - Soll-/Ist-Stunden je Mitarbeitendem fuer einen
+   * Abrechnungsmonat als exportierbarer, protokollierter Nachweis.
+   * BEWUSST OHNE eigene Kug-Berechnung: ob und in welchem Umfang ein
+   * Ausfall kurzarbeitsbedingt ist, entscheidet das Antragsverfahren
+   * (Arbeitgeber/Steuerberater). Der Nachweis liefert die Datengrundlage:
+   * Soll aus dem Arbeitszeitmodell (OHNE Feiertagsabzug - das Modell kennt
+   * keine Feiertage), Ist aus stamp_events (Kategorie work_time, dieselbe
+   * Bewertung wie der Lohnexport), genehmigte Abwesenheitstage nach Art
+   * getrennt (Mo-Fr-Zaehlung wie im Lohnexport). Vertrauensarbeitszeit:
+   * Soll und Differenz bleiben bewusst leer (A-07).
+   */
+  async runKugEvidence(month: string): Promise<ExportResult> {
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      throw new BadRequestException('Erwartet Abrechnungsmonat im Format YYYY-MM.');
+    }
+    const ctx = this.tenantContext.require();
+    const [y, m] = month.split('-').map(Number) as [number, number];
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const from = `${month}-01`;
+    const to = `${month}-${String(lastDay).padStart(2, '0')}`;
+
+    const { aggregates } = await this.aggregatePayroll(from, to);
+    const actualByPn = new Map<string, number>();
+    for (const a of aggregates) {
+      if (a.category === 'work_time' && a.unit === 'minutes' && !a.retroPeriod) {
+        actualByPn.set(a.personnelNumber, (actualByPn.get(a.personnelNumber) ?? 0) + a.value);
+      }
+    }
+
+    const { emps, models, absences, policies } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const empRows = await tx.select().from(employees).where(eq(employees.tenantId, ctx.tenantId));
+      const modelRows = await tx
+        .select()
+        .from(workTimeModels)
+        .where(eq(workTimeModels.tenantId, ctx.tenantId));
+      const absenceRows = await tx
+        .select()
+        .from(absenceRequests)
+        .where(
+          and(eq(absenceRequests.tenantId, ctx.tenantId), eq(absenceRequests.status, 'approved')),
+        );
+      const policyRows = await tx
+        .select()
+        .from(absenceTypeConfigs)
+        .where(eq(absenceTypeConfigs.tenantId, ctx.tenantId));
+      return {
+        emps: empRows,
+        models: modelRows,
+        absences: absenceRows,
+        policies: mergeAbsencePolicies(policyRows),
+      };
+    });
+    const modelById = new Map(models.map((model) => [model.id, model]));
+
+    const targetFor = (modelId: string | null): number | null => {
+      const model = modelId ? modelById.get(modelId) : undefined;
+      if (!model || model.trustBased) return null;
+      let sum = 0;
+      for (let day = 1; day <= lastDay; day++) {
+        const date = `${month}-${String(day).padStart(2, '0')}`;
+        if (date < model.validFrom || (model.validTo !== null && date > model.validTo)) continue;
+        // Index 0 = Montag (ISO-Wochentag), wie in der Timesheet-Annotation.
+        const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+        sum += model.targetMinutes[weekday] ?? 0;
+      }
+      return sum;
+    };
+
+    type AbsenceBuckets = { vacation: number; sick: number; otherPaid: number; unpaid: number };
+    const absenceByEmp = new Map<string, AbsenceBuckets>();
+    for (const a of absences) {
+      const fromDate = a.fromDate > from ? a.fromDate : from;
+      const toDate = a.toDate < to ? a.toDate : to;
+      if (fromDate > toDate) continue;
+      const policy = policies.get(a.type as Parameters<typeof policies.get>[0]);
+      if (!policy) continue;
+      const days = countWorkingDays(fromDate, toDate, () => false);
+      const bucket = absenceByEmp.get(a.employeeId) ?? { vacation: 0, sick: 0, otherPaid: 0, unpaid: 0 };
+      if (!policy.paid) bucket.unpaid += days;
+      else if (a.type === 'vacation') bucket.vacation += days;
+      else if (a.type === 'sick') bucket.sick += days;
+      else bucket.otherPaid += days;
+      absenceByEmp.set(a.employeeId, bucket);
+    }
+
+    const header =
+      'personnel_number,target_minutes,actual_minutes,difference_minutes,vacation_days,sick_days,other_paid_absence_days,unpaid_absence_days';
+    const lines = emps
+      .slice()
+      .sort((a, b) => a.personnelNumber.localeCompare(b.personnelNumber))
+      .map((emp) => {
+        const target = targetFor(emp.workTimeModelId);
+        const actual = actualByPn.get(emp.personnelNumber) ?? 0;
+        const bucket = absenceByEmp.get(emp.id) ?? { vacation: 0, sick: 0, otherPaid: 0, unpaid: 0 };
+        return [
+          emp.personnelNumber,
+          target === null ? '' : String(target),
+          String(actual),
+          target === null ? '' : String(target - actual),
+          bucket.vacation,
+          bucket.sick,
+          bucket.otherPaid,
+          bucket.unpaid,
+        ].join(',');
+      });
+    const content = [header, ...lines].join('\n') + '\n';
+    const sum = checksum(content);
+
+    const job = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const inserted = await tx
+        .insert(exportJobs)
+        .values({
+          tenantId: ctx.tenantId,
+          kind: 'kug_evidence',
+          periodFrom: from,
+          periodTo: to,
+          format: 'csv',
+          rowCount: lines.length,
+          checksum: sum,
+          requestedBy: ctx.userId,
+          content,
+        })
+        .returning();
+      return inserted[0]!;
+    });
+    await this.audit.append({
+      tenantId: ctx.tenantId,
+      action: 'export.run',
+      actorId: ctx.userId,
+      subjectType: 'export_job',
+      subjectId: job.id,
+      payload: { kind: 'kug_evidence', month, rowCount: lines.length, checksum: sum },
+    });
+    return {
+      jobId: job.id,
+      kind: 'kug_evidence',
+      format: 'csv',
+      from,
+      to,
+      rowCount: lines.length,
+      checksum: sum,
+      content,
+    };
+  }
+
   /**
    * I-03: teilt work_time-Aggregate eines Mitarbeitenden nach den im
    * Zeitraum gebuchten Projektminuten auf (Kostenstelle/Kostentraeger des
