@@ -22,7 +22,6 @@ import { RulesController } from '../rules/rules.controller';
 import { StampingController } from '../stamping/stamping.controller';
 import { KioskController } from '../terminal/kiosk.controller';
 import { TerminalController } from '../terminal/terminal.controller';
-import { TimeController } from '../time/time.controller';
 import { VacationController } from '../vacation/vacation.controller';
 import { WorkLocationController } from '../work-location/work-location.controller';
 import { WorkTimeController } from '../work-time/work-time.controller';
@@ -33,7 +32,7 @@ const CONTROLLERS = [
   LicensingController, MeController, NotificationsController, PeriodController,
   PlatformController, ProjectController, ReportingController, RetentionController,
   RulesController, StampingController, KioskController, TerminalController,
-  TimeController, VacationController, WorkLocationController, WorkTimeController,
+  VacationController, WorkLocationController, WorkTimeController,
 ];
 
 function buildMatrix(): Record<string, string> {
@@ -136,6 +135,7 @@ const EXPECTED: Record<string, string> = {
   'GET /projects/:id/summary': '*',
   'GET /reports/timesheet': '*',
   'GET /reports/violations': 'admin,auditor,manager',
+  'GET /reports/violations-summary': 'admin,works_council',
   'GET /reports/sunday-rest': 'admin,auditor,manager',
   'GET /reports/averaging': 'admin,auditor,manager',
   'GET /reports/balances': 'admin,manager',
@@ -210,5 +210,14 @@ describe('H-02: Berechtigungsmatrix je Endpunkt', () => {
         expect(route).toBe('POST /exports/gobd');
       }
     }
+  });
+
+  // H-03: Die Betriebsrats-Rolle sieht ausschliesslich den AGGREGIERTEN
+  // Verstossbericht - keine Stundenzettel, Konten oder Einzelreports.
+  it('works_council hat genau eine Route: den aggregierten Verstossbericht', () => {
+    const wcRoutes = Object.entries(buildMatrix())
+      .filter(([, roles]) => roles.split(',').includes('works_council'))
+      .map(([route]) => route);
+    expect(wcRoutes).toEqual(['GET /reports/violations-summary']);
   });
 });

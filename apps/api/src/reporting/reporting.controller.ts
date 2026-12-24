@@ -5,6 +5,7 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../common/tenant.guard';
 import {
+  type ViolationsSummary,
   type AveragingEntry,
   type RecordingGapEntry,
   type BalanceListEntry,
@@ -57,6 +58,20 @@ export class ReportingController {
       code: code ? z.string().regex(/^[A-Z_]+$/).parse(code) : undefined,
     };
     return this.reporting.violations(isoDateSchema.parse(from), isoDateSchema.parse(to), filter);
+  }
+
+  /**
+   * H-03: aggregierter Verstossbericht fuer den Betriebsrat - Zahlen je
+   * Orgeinheit/Verstossart mit k-Anonymitaet, OHNE Einzelleistungsdaten.
+   * Die Rolle works_council hat ausschliesslich diese Route (Matrix-Test).
+   */
+  @Get('violations-summary')
+  @Roles('admin', 'works_council')
+  async violationsSummary(
+    @Query('from') from: string,
+    @Query('to') to: string,
+  ): Promise<ViolationsSummary> {
+    return this.reporting.violationsSummary(isoDateSchema.parse(from), isoDateSchema.parse(to));
   }
 
   /** Saldenliste aller Mitarbeitenden (nur Vorgesetzte/Administration). */

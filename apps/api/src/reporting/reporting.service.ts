@@ -27,6 +27,7 @@ import {
   type StampEventRow,
   accountTransactions,
   employees,
+  orgUnits,
   stampEvents,
   workTimeModels,
   type WorkTimeModelRow,
@@ -35,6 +36,7 @@ import { DB, type Database } from '../db/tokens';
 import { type RulePackageResolver, RuleResolutionService } from '../rules/rule-resolution.service';
 import { closeOverCorrections, stampCorrectorFetcher } from '../stamping/event-window';
 import { WorkLocationService } from '../work-location/work-location.service';
+import { K_ANONYMITY } from '../admin/analytics-settings.service';
 
 function toStampEvent(row: StampEventRow): StampEvent {
   return {
@@ -99,6 +101,29 @@ export interface ViolationEntry {
   displayName: string;
   date: string;
   findings: Finding[];
+}
+
+/**
+ * H-03: aggregierte Verstosszeile fuer den Betriebsrat - OHNE
+ * Einzelleistungsdaten (keine Mitarbeiter-IDs, Namen oder Einzeltage).
+ * orgUnitId null = Gesamtzeile des Mandanten.
+ */
+export interface ViolationSummaryRow {
+  orgUnitId: string | null;
+  orgUnitName: string | null;
+  code: string;
+  severity: 'warning' | 'violation';
+  findingCount: number;
+  affectedEmployees: number;
+}
+
+export interface ViolationsSummary {
+  from: string;
+  to: string;
+  /** Mindestgruppengroesse: kleinere Orgeinheiten werden nicht ausgewiesen. */
+  kAnonymity: number;
+  totalEmployees: number;
+  rows: ViolationSummaryRow[];
 }
 
 /** Sonn-/Feiertagsruhe-Report (B-06) je Mitarbeitendem. */
@@ -383,6 +408,77 @@ export class ReportingService {
    * beschaeftigungsfreie Sonntage, Ersatzruhetag-Fristen mit Warnung VOR
    * Fristablauf. Feiertage einsatzortscharf (Bundesland, C-08).
    */
+  /**
+   * H-03: Verstossbericht fuer den Betriebsrat - AGGREGIERT. Zahlen je
+   * Organisationseinheit und Verstossart, dazu die Gesamtzeile des
+   * Mandanten; bewusst ohne Einzelleistungsdaten. k-Anonymitaet wie H-01:
+   * Orgeinheiten mit weniger als K Mitgliedern erscheinen nicht als eigene
+   * Zeile (Rueckschlussrisiko), ihre Verstoesse zaehlen nur im Gesamt.
+   */
+  async violationsSummary(from: string, to: string): Promise<ViolationsSummary> {
+    const ctx = this.tenantContext.require();
+    const entries = await this.violations(from, to);
+    const { emps, units } = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant_id', ${ctx.tenantId}, true)`);
+      const empRows = await tx
+        .select({ id: employees.id, orgUnitId: employees.orgUnitId })
+        .from(employees)
+        .where(eq(employees.tenantId, ctx.tenantId));
+      const unitRows = await tx
+        .select({ id: orgUnits.id, name: orgUnits.name })
+        .from(orgUnits)
+        .where(eq(orgUnits.tenantId, ctx.tenantId));
+      return { emps: empRows, units: unitRows };
+    });
+    const unitOf = new Map(emps.map((e) => [e.id, e.orgUnitId]));
+    const unitName = new Map(units.map((u) => [u.id, u.name]));
+    const unitSize = new Map<string, number>();
+    for (const e of emps) {
+      if (e.orgUnitId) unitSize.set(e.orgUnitId, (unitSize.get(e.orgUnitId) ?? 0) + 1);
+    }
+
+    type Bucket = { findingCount: number; employees: Set<string> };
+    // Schluessel: `${orgUnitId ?? ''}|${code}|${severity}`; '' = Gesamt.
+    const buckets = new Map<string, Bucket>();
+    const add = (unit: string | null, code: string, severity: string, employeeId: string) => {
+      const key = `${unit ?? ''}|${code}|${severity}`;
+      const bucket = buckets.get(key) ?? { findingCount: 0, employees: new Set<string>() };
+      bucket.findingCount += 1;
+      bucket.employees.add(employeeId);
+      buckets.set(key, bucket);
+    };
+    for (const entry of entries) {
+      const unit = unitOf.get(entry.employeeId) ?? null;
+      for (const finding of entry.findings) {
+        add(null, finding.code, finding.severity, entry.employeeId);
+        if (unit && (unitSize.get(unit) ?? 0) >= K_ANONYMITY) {
+          add(unit, finding.code, finding.severity, entry.employeeId);
+        }
+      }
+    }
+
+    const rows: ViolationSummaryRow[] = [];
+    if (emps.length >= K_ANONYMITY) {
+      for (const [key, bucket] of buckets) {
+        const [unit, code, severity] = key.split('|') as [string, string, 'warning' | 'violation'];
+        rows.push({
+          orgUnitId: unit === '' ? null : unit,
+          orgUnitName: unit === '' ? null : (unitName.get(unit) ?? null),
+          code,
+          severity,
+          findingCount: bucket.findingCount,
+          affectedEmployees: bucket.employees.size,
+        });
+      }
+    }
+    rows.sort((a, b) =>
+      (a.orgUnitName ?? '') === (b.orgUnitName ?? '')
+        ? a.code.localeCompare(b.code)
+        : (a.orgUnitName ?? '').localeCompare(b.orgUnitName ?? ''),
+    );
+    return { from, to, kAnonymity: K_ANONYMITY, totalEmployees: emps.length, rows };
+  }
+
   async sundayRestReport(year: number): Promise<SundayRestEntry[]> {
     const ctx = this.tenantContext.require();
     const from = `${year}-01-01`;
