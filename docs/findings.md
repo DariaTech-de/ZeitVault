@@ -310,3 +310,19 @@ im passenden Schnitt bearbeitet.
     organisatorisch festzulegen (Empfehlung in `docs/api/SCIM.md`:
     jährlich sowie bei Personalwechsel im IdM-Betrieb). Ein optionales
     `expires_at` wäre ein kleiner Folgeausbau.
+
+44. **Soll-Ermittlung existiert zweimal**: Der Kug-Nachweis (E-08,
+    `targetFor` im `ExportService`) und das Jahresarbeitszeitkonto (D-02,
+    `sumTargetMinutes` in `packages/domain/src/accounts/annual.ts`) rechnen
+    das Arbeitszeitmodell-Soll mit identischer Logik, aber getrenntem Code.
+    E-08 sollte auf die Domain-Funktion umgestellt werden (reiner Refactor,
+    durch `kug-evidence.itest.ts` abgesichert) — bewusst nicht im
+    D-02-Schnitt gemischt.
+
+45. **Jahreskonto-Soll ohne Feiertagsabzug**: Wie beim Kug-Nachweis
+    (Finding 40) kennt das Arbeitszeitmodell keine gesetzlichen Feiertage;
+    das Monats-Soll des Jahresarbeitszeitkontos ist in Feiertagsmonaten
+    entsprechend zu hoch (Konto zu negativ). Sobald eine Feiertagsquelle
+    am Arbeitszeitmodell bzw. Einsatzort hängt, in `sumTargetMinutes`
+    einspeisen und per Reprocessing-Korrekturbuchung nachziehen; bis dahin
+    im Self-Service transparent (siehe ADR-0023, Konsequenzen).

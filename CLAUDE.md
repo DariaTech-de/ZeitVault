@@ -149,6 +149,7 @@ Nicht-triviale Entscheidungen werden als ADR dokumentiert (relative Links in Cro
 - [`docs/adr/0020-abrechnungsperiode-freeze-retro.md`](docs/adr/0020-abrechnungsperiode-freeze-retro.md) – Abrechnungsperiode, Freeze (DB-Ebene) und Retro-Differenzen über Kappungsstände
 - [`docs/adr/0021-audit-outbox.md`](docs/adr/0021-audit-outbox.md) – Transaktionale Audit-Outbox für den Ledger-Versand (durable-first, Relay in seq-Reihenfolge)
 - [`docs/adr/0022-regelstand-kappung.md`](docs/adr/0022-regelstand-kappung.md) – Regelstand-Kappung je eingefrorener Periode (deactivated_at, Auflösung „as of", Retro für Regeländerungen)
+- [`docs/adr/0023-jahresarbeitszeitkonto.md`](docs/adr/0023-jahresarbeitszeitkonto.md) – Jahresarbeitszeitkonto als Fortschreibung gegen das Arbeitszeitmodell (Kappung mit Protokoll, Minus-Übertrag, Ampel nur Self-Service)
 
 Einheitliches ADR-Format (Überschriften exakt):
 
