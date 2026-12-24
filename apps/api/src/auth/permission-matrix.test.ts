@@ -19,6 +19,8 @@ import { ProjectController } from '../project/project.controller';
 import { ReportingController } from '../reporting/reporting.controller';
 import { RetentionController } from '../retention/retention.controller';
 import { RulesController } from '../rules/rules.controller';
+import { ScimController } from '../scim/scim.controller';
+import { ScimTokenController } from '../scim/scim-token.controller';
 import { StampingController } from '../stamping/stamping.controller';
 import { KioskController } from '../terminal/kiosk.controller';
 import { TerminalController } from '../terminal/terminal.controller';
@@ -31,7 +33,7 @@ const CONTROLLERS = [
   EauController, ExportController, GeofenceController, HealthController,
   LicensingController, MeController, NotificationsController, PeriodController,
   PlatformController, ProjectController, ReportingController, RetentionController,
-  RulesController, StampingController, KioskController, TerminalController,
+  RulesController, ScimController, ScimTokenController, StampingController, KioskController, TerminalController,
   VacationController, WorkLocationController, WorkTimeController,
 ];
 
@@ -136,6 +138,17 @@ const EXPECTED: Record<string, string> = {
   'GET /reports/timesheet': '*',
   'GET /reports/violations': 'admin,auditor,manager',
   'GET /reports/violations-summary': 'admin,works_council',
+  // J-03 SCIM: eigener mandantengebundener Bearer-Token-Guard (kein
+  // Nutzer-Rollenmodell) - '*' heisst hier: Zugriff NUR mit SCIM-Token.
+  'GET /scim/v2/ServiceProviderConfig': '*',
+  'GET /scim/v2/Users': '*',
+  'GET /scim/v2/Users/:id': '*',
+  'POST /scim/v2/Users': '*',
+  'PATCH /scim/v2/Users/:id': '*',
+  'DELETE /scim/v2/Users/:id': '*',
+  'POST /admin/scim-tokens': 'admin',
+  'GET /admin/scim-tokens': 'admin',
+  'POST /admin/scim-tokens/:id/revoke': 'admin',
   'GET /reports/sunday-rest': 'admin,auditor,manager',
   'GET /reports/averaging': 'admin,auditor,manager',
   'GET /reports/balances': 'admin,manager',

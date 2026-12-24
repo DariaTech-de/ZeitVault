@@ -68,6 +68,8 @@ export const employees = pgTable(
     // OIDC-Subject (sub) des verknüpften Nutzers; /me löst darüber den
     // Mitarbeiter des angemeldeten Tokens auf.
     externalId: varchar('external_id', { length: 128 }),
+    // J-03: Korrelations-ID des SCIM-Clients (Entra-externalId).
+    scimExternalId: varchar('scim_external_id', { length: 128 }),
     // Lebenszyklus für die Retention-/Lösch-Engine (E3, Kern-Invariante 4).
     status: employeeStatus('status').notNull().default('active'),
     blockedAt: timestamp('blocked_at', { withTimezone: true }),
@@ -594,6 +596,25 @@ export const orgUnits = pgTable(
   (t) => [uniqueIndex('org_units_tenant_name_uq').on(t.tenantId, t.name)],
 );
 export type OrgUnitRow = typeof orgUnits.$inferSelect;
+
+/**
+ * J-03: mandantengebundene SCIM-Bearer-Tokens (nur Hash). Der Mandant steht
+ * im Token (`zvs1.<tenant>.<secret>`), damit der Auth-Lookup unter aktiver
+ * RLS laeuft (set_config vor dem Select, Kern-Invariante 3).
+ */
+export const scimTokens = pgTable(
+  'scim_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    label: varchar('label', { length: 200 }).notNull(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [index('scim_tokens_tenant_idx').on(t.tenantId)],
+);
+export type ScimTokenRow = typeof scimTokens.$inferSelect;
 
 // H-01: Auswertungsverbot je Mandant (BetrVG Paragraf 87 Abs. 1 Nr. 6).
 export const analyticsSettings = pgTable(

@@ -20,6 +20,7 @@ import { StampingModule } from './stamping/stamping.module';
 import { TerminalModule } from './terminal/terminal.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RulesModule } from './rules/rules.module';
+import { ScimModule } from './scim/scim.module';
 import { PeriodModule } from './period/period.module';
 import { VacationModule } from './vacation/vacation.module';
 import { WorkLocationModule } from './work-location/work-location.module';
@@ -53,6 +54,7 @@ import { WorkTimeModule } from './work-time/work-time.module';
     TerminalModule,
     WorkLocationModule,
     RulesModule,
+    ScimModule,
     PeriodModule,
     VacationModule,
     NotificationsModule,

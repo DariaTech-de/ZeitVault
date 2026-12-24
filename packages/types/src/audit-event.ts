@@ -41,6 +41,9 @@ export const auditActionSchema = z.enum([
   'absence.delegation_set',
   'absence.delegation_revoked',
   'escalation.run',
+  // J-03: SCIM-Zugaenge sind Rechteaenderungen (Kern-Invariante 2).
+  'scim.token_create',
+  'scim.token_revoke',
   'employee.update',
   'retention.block',
   'retention.anonymize',
