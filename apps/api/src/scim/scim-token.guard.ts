@@ -4,14 +4,11 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
-import type { TenantContext } from '@zeitvault/types';
+import {
+  TENANT_CONTEXT_KEY,
+  type TenantContextRequest,
+} from '../common/tenant-context.service';
 import { ScimService } from './scim.service';
-
-/** Request-Feld, ueber das der Guard den Kontext an den Interceptor reicht. */
-export const SCIM_CONTEXT_KEY = 'zeitvaultScimContext';
-
-export type ScimRequest = Request & { [SCIM_CONTEXT_KEY]?: TenantContext };
 
 /**
  * J-03: Authentifizierung des SCIM-Clients (Entra ID / AD) ueber ein
@@ -24,7 +21,7 @@ export class ScimTokenGuard implements CanActivate {
   constructor(private readonly scim: ScimService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<ScimRequest>();
+    const request = context.switchToHttp().getRequest<TenantContextRequest>();
     const authorization = request.header('authorization');
     if (authorization === undefined || !authorization.startsWith('Bearer ')) {
       throw new UnauthorizedException('SCIM-Bearer-Token erforderlich.');
@@ -33,11 +30,10 @@ export class ScimTokenGuard implements CanActivate {
     if (!resolved) {
       throw new UnauthorizedException('Ungueltiges oder widerrufenes SCIM-Token.');
     }
-    // enterWith NACH einem await propagiert nicht zum Route-Handler
-    // (AsyncLocalStorage bindet an den Async-Frame des Guards). Der Kontext
-    // wird daher am Request abgelegt; der ScimContextInterceptor setzt ihn
-    // SYNCHRON unmittelbar vor dem Handler.
-    request[SCIM_CONTEXT_KEY] = {
+    // Finding 42: enterWith nach einem await propagiert nicht zuverlaessig.
+    // Der Kontext wird am Request abgelegt; der globale
+    // TenantContextInterceptor setzt ihn SYNCHRON vor dem Handler.
+    request[TENANT_CONTEXT_KEY] = {
       tenantId: resolved.tenantId,
       userId: 'scim-client',
       roles: ['scim'],

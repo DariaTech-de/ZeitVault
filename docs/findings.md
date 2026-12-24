@@ -286,19 +286,26 @@ im passenden Schnitt bearbeitet.
     Deployment-Konfiguration, kein Code; vor Produktivgang je Kunde
     verifizieren. Dokumentiert in `docs/api/SCIM.md`.
 
-42. **`enterWith` nach `await` im OIDC-`TenantGuard` prüfen (potenzieller
-    Kontextverlust in Produktion)**: Beim J-03-Bau zeigte sich empirisch,
-    dass `TenantContextService.enterWith` NACH einem `await` im Guard den
-    Route-Handler nicht erreicht (AsyncLocalStorage bindet an den
-    Async-Frame des Guards); der SCIM-Pfad nutzt deshalb Guard→Request→
-    synchroner Interceptor (`scim-context.interceptor.ts`). Der produktive
-    OIDC-Zweig des `TenantGuard` ruft `enterWith` ebenfalls erst nach
-    `await tokenVerifier.verify(...)` auf — dasselbe Muster. Der dev-Modus
-    (synchrones `enterWith`) maskiert das; alle Tests laufen im dev-Modus.
-    Vor Produktivgang den OIDC-Modus gegen ein echtes Keycloak end-to-end
-    testen und bei Kontextverlust auf das Interceptor-Muster umstellen
-    (betrifft JEDEN Endpunkt, Priorität hoch).
-
+**BEHOBEN (2026-12-24): Tenant-Kontextverlust im OIDC-Modus**: Der
+    Verdacht aus dem J-03-Bau wurde bestätigt und behoben.
+    `TenantContextService.enterWith` NACH einem `await` im Guard erreicht
+    den Route-Handler nicht zuverlässig: AsyncLocalStorage bindet an den
+    Async-Frame des Guards, und ob der Store den Router erreicht, hängt
+    von der Form der Async-Kette ab (empirisch: `setImmediate`-Continuations
+    kommen durch, Timer- und Socket-Continuations wie JWKS-/DB-Abrufe
+    nicht — teils abhängig davon, ob ein zweiter Guard in der Kette liegt,
+    also potenziell FLAKY). Der produktive OIDC-Zweig des `TenantGuard`
+    war damit betroffen; der dev-Modus (synchrones `enterWith`) maskierte
+    es in allen Tests. Fix: Guards legen den verifizierten Kontext am
+    Request ab (`TENANT_CONTEXT_KEY`), der global registrierte
+    `TenantContextInterceptor` (tenant.module, `APP_INTERCEPTOR`) setzt
+    ihn SYNCHRON unmittelbar vor jedem Handler; `RolesGuard` liest mit
+    Request-Fallback, da Guards vor Interceptors laufen. Der SCIM-Pfad
+    (J-03) nutzt denselben Mechanismus. Regressionstest
+    `test/oidc-context.itest.ts` stellt den OIDC-Modus mit asynchronem
+    Token-Verify end-to-end nach (mit und ohne RolesGuard in der Kette).
+    Merksatz für künftigen Code: `enterWith` nie nach einem `await` in
+    Guards/Middleware verwenden.
 43. **SCIM-Tokens ohne automatisches Ablaufdatum**: Rotation ist
     organisatorisch festzulegen (Empfehlung in `docs/api/SCIM.md`:
     jährlich sowie bei Personalwechsel im IdM-Betrieb). Ein optionales

@@ -9,7 +9,11 @@ import type { Request } from 'express';
 import { claimsToContext } from '../auth/claims';
 import { TokenVerifier } from '../auth/token-verifier';
 import { loadEnv } from '../config/env';
-import { TenantContextService } from './tenant-context.service';
+import {
+  TENANT_CONTEXT_KEY,
+  TenantContextService,
+  type TenantContextRequest,
+} from './tenant-context.service';
 
 /**
  * Setzt den Tenant-Kontext fuer den Request. Im Default-Modus 'oidc' aus den
@@ -25,7 +29,7 @@ export class TenantGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request>();
+    const request = context.switchToHttp().getRequest<TenantContextRequest>();
     const env = loadEnv();
 
     if (env.AUTH_MODE === 'dev') {
@@ -40,7 +44,9 @@ export class TenantGuard implements CanActivate {
         .split(',')
         .map((role) => role.trim())
         .filter((role) => role.length > 0);
-      this.tenantContext.enterWith({ tenantId, userId, roles });
+      const devContext = { tenantId, userId, roles };
+      request[TENANT_CONTEXT_KEY] = devContext;
+      this.tenantContext.enterWith(devContext);
       return true;
     }
 
@@ -58,12 +64,16 @@ export class TenantGuard implements CanActivate {
       throw new UnauthorizedException('Token ungueltig.');
     }
 
-    this.tenantContext.enterWith(
-      claimsToContext(payload, {
-        tenantClaim: env.TENANT_CLAIM,
-        defaultTenantId: env.DEFAULT_TENANT_ID,
-      }),
-    );
+    const oidcContext = claimsToContext(payload, {
+      tenantClaim: env.TENANT_CLAIM,
+      defaultTenantId: env.DEFAULT_TENANT_ID,
+    });
+    // Finding 42: enterWith nach dem await oben erreicht den Handler nicht
+    // zuverlaessig. Verbindlich ist das Request-Feld, das der globale
+    // TenantContextInterceptor synchron vor dem Handler setzt; enterWith
+    // bleibt fuer nachgelagerte Guards, soweit die Kette es durchreicht.
+    request[TENANT_CONTEXT_KEY] = oidcContext;
+    this.tenantContext.enterWith(oidcContext);
     return true;
   }
 }

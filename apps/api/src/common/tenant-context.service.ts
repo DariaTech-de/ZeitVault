@@ -1,6 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Request } from 'express';
 import type { TenantContext } from '@zeitvault/types';
+
+/**
+ * Request-Feld, ueber das Guards den verifizierten Kontext an den global
+ * registrierten TenantContextInterceptor reichen. Hintergrund (Finding 42):
+ * `enterWith` NACH einem await im Guard erreicht Handler nicht zuverlaessig -
+ * AsyncLocalStorage bindet an den Async-Frame des Guards, und ob der Store
+ * den Router erreicht, haengt von der Form der Async-Kette ab (Timer- und
+ * Socket-Continuations wie JWKS-/DB-Abrufe verlieren ihn). Der Interceptor
+ * setzt den Kontext deshalb SYNCHRON unmittelbar vor dem Handler.
+ */
+export const TENANT_CONTEXT_KEY = 'zeitvaultTenantContext';
+
+export type TenantContextRequest = Request & { [TENANT_CONTEXT_KEY]?: TenantContext };
 
 /**
  * Haelt den Tenant-Kontext (aus dem Auth-Token abgeleitet) je Request via

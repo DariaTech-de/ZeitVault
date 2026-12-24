@@ -9,7 +9,6 @@ import {
   Post,
   Query,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -19,7 +18,6 @@ import {
   ScimService,
   type ScimUserResource,
 } from './scim.service';
-import { ScimContextInterceptor } from './scim-context.interceptor';
 import { ScimTokenGuard } from './scim-token.guard';
 
 const createUserSchema = z
@@ -52,7 +50,6 @@ const patchSchema = z.object({
  */
 @ApiTags('SCIM-Provisioning')
 @UseGuards(ScimTokenGuard)
-@UseInterceptors(ScimContextInterceptor)
 @Controller('scim/v2')
 export class ScimController {
   constructor(private readonly scim: ScimService) {}

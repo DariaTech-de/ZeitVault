@@ -1,6 +1,10 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { TenantContextService } from '../common/tenant-context.service';
+import {
+  TENANT_CONTEXT_KEY,
+  TenantContextService,
+  type TenantContextRequest,
+} from '../common/tenant-context.service';
 import { ROLES_KEY } from './roles.decorator';
 import { hasRequiredRoles } from './roles';
 
@@ -25,7 +29,10 @@ export class RolesGuard implements CanActivate {
     if (required.length === 0) {
       return true;
     }
-    const ctx = this.tenantContext.current();
+    // Fallback auf das Request-Feld: der globale Interceptor laeuft erst
+    // NACH den Guards (Finding 42).
+    const request = context.switchToHttp().getRequest<TenantContextRequest>();
+    const ctx = this.tenantContext.current() ?? request[TENANT_CONTEXT_KEY];
     if (!ctx) {
       throw new ForbiddenException('Kein Tenant-Kontext.');
     }
