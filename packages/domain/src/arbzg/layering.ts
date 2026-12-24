@@ -97,6 +97,12 @@ export const PARAM_FAVORABILITY: Readonly<Record<keyof ArbZgRuleParams, Favorabi
   coreTimeStartMinute: 'neutral',
   coreTimeEndMinute: 'neutral',
   flextimeCapMinutes: 'neutral',
+  // D-02 (ADR-0023): Jahreskonto-Parameter, keine Schutzrichtung.
+  annualAccountEnabled: 'neutral',
+  annualBalancingStartMonth: 'neutral',
+  annualCarryoverCapMinutes: 'neutral',
+  annualAmberThresholdMinutes: 'neutral',
+  annualRedThresholdMinutes: 'neutral',
   minFreeSundaysPerYear: 'higher',
   sundayCompensationDays: 'lower',
   holidayCompensationDays: 'lower',
@@ -205,7 +211,7 @@ export function resolveEffectiveParams(
         );
       }
 
-      (params as unknown as Record<string, number | string>)[key] = value;
+      (params as unknown as Record<string, number | string | boolean>)[key] = value;
       provenance[key] = { layer, source: setter.name };
     }
   }

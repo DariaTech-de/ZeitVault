@@ -82,6 +82,10 @@ const EXPECTED: Record<string, string> = {
   'GET /absences': '*',
   'POST /accounts/transactions': 'admin,manager',
   'POST /accounts/flextime/cap': 'admin',
+  // D-02 (ADR-0023): Jahresarbeitszeitkonto.
+  'POST /accounts/annual/accrual': 'admin',
+  'POST /accounts/annual/cap': 'admin',
+  'GET /accounts/annual-status': '*',
   'GET /accounts/balances': '*',
   'GET /accounts/statement': '*',
   'GET /admin/overview': 'admin',

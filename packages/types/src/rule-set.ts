@@ -54,6 +54,12 @@ export const ruleParamsSchema = z
     coreTimeStartMinute: z.number().int().min(0).max(1440),
     coreTimeEndMinute: z.number().int().min(0).max(1440),
     flextimeCapMinutes: z.number().int().min(0),
+    // D-02 (ADR-0023): Jahresarbeitszeitkonto.
+    annualAccountEnabled: z.boolean(),
+    annualBalancingStartMonth: z.number().int().min(1).max(12),
+    annualCarryoverCapMinutes: z.number().int().min(-1),
+    annualAmberThresholdMinutes: z.number().int().min(0),
+    annualRedThresholdMinutes: z.number().int().min(0),
     minFreeSundaysPerYear: z.number().int().min(0),
     sundayCompensationDays: z.number().int().min(0),
     holidayCompensationDays: z.number().int().min(0),

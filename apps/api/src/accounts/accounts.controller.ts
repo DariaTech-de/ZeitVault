@@ -37,6 +37,40 @@ export class AccountsController {
     return this.accounts.applyFlextimeCap(input.period, input.employeeId);
   }
 
+  /** D-02 (ADR-0023): monatliche Fortschreibung des Jahreskontos (Ist - Soll). */
+  @Post('annual/accrual')
+  @Roles('admin')
+  async annualAccrual(@Body() body: unknown): Promise<AccountTransactionRow[]> {
+    const input = z
+      .object({
+        period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        employeeId: z.string().uuid().optional(),
+      })
+      .parse(body);
+    return this.accounts.applyAnnualAccrual(input.period, input.employeeId);
+  }
+
+  /** D-02: Kappungslauf des Jahreskontos am Ende des Ausgleichszeitraums. */
+  @Post('annual/cap')
+  @Roles('admin')
+  async annualCap(@Body() body: unknown): Promise<AccountTransactionRow[]> {
+    const input = z
+      .object({
+        startYear: z.number().int().min(2000).max(2200),
+        employeeId: z.string().uuid().optional(),
+      })
+      .parse(body);
+    return this.accounts.applyAnnualCap(input.startYear, input.employeeId);
+  }
+
+  /** D-02: Ampelstatus des Jahreskontos (Self-Service, ADR-0023). */
+  @Get('annual-status')
+  async annualStatus(
+    @Query('employeeId') employeeId: string,
+  ): Promise<Awaited<ReturnType<AccountsService['annualStatus']>>> {
+    return this.accounts.annualStatus(z.string().uuid().parse(employeeId));
+  }
+
   /** Salden aller Konten eines Mitarbeitenden. */
   @Get('balances')
   async balances(@Query('employeeId') employeeId: string): Promise<AccountBalance[]> {

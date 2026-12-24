@@ -675,6 +675,28 @@ export class ExportService {
     return out;
   }
 
+  /**
+   * D-02 (ADR-0023): bewertete Arbeitszeit (Kategorie work_time, Minuten,
+   * ohne Retro-Differenzen) je Personalnummer - Ist-Quelle des
+   * Jahresarbeitszeitkontos. Gleiche Bewertung wie Lohnexport/Kug-Nachweis.
+   */
+  async actualWorkMinutesByPersonnelNumber(
+    from: string,
+    to: string,
+  ): Promise<Map<string, number>> {
+    const { aggregates } = await this.aggregatePayroll(from, to);
+    const byPn = new Map<string, number>();
+    for (const aggregate of aggregates) {
+      if (aggregate.category !== 'work_time' || aggregate.unit !== 'minutes') continue;
+      if (aggregate.retroPeriod !== undefined) continue;
+      byPn.set(
+        aggregate.personnelNumber,
+        (byPn.get(aggregate.personnelNumber) ?? 0) + aggregate.value,
+      );
+    }
+    return byPn;
+  }
+
   private async aggregatePayroll(
     from: string,
     to: string,

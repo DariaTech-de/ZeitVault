@@ -11,5 +11,6 @@ import { PayrollMappingService } from './payroll-mapping.service';
   imports: [AuditModule, WorkLocationModule, RulesModule, VacationModule],
   controllers: [ExportController],
   providers: [ExportService, PayrollMappingService],
+  exports: [ExportService],
 })
 export class ExportModule {}

@@ -27,6 +27,8 @@ describe('computeBalances', () => {
       { account: 'overtime', balance: 60 },
       { account: 'flextime', balance: 0 },
       { account: 'vacation', balance: 25 },
+      // D-02 (ADR-0023): neue Kontoart erscheint auch ohne Buchungen.
+      { account: 'annual_working_time', balance: 0 },
     ]);
   });
 });

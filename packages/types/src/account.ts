@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { uuidSchema } from './common';
 
-export const accountKindSchema = z.enum(['overtime', 'flextime', 'vacation']);
+export const accountKindSchema = z.enum([
+  'overtime',
+  'flextime',
+  'vacation',
+  // D-02 (ADR-0023): Jahresarbeitszeitkonto.
+  'annual_working_time',
+]);
 export type AccountKind = z.infer<typeof accountKindSchema>;
 
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Erwartet YYYY-MM-DD');

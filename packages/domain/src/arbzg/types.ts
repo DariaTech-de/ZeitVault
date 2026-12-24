@@ -127,6 +127,23 @@ export interface ArbZgRuleParams {
    */
   flextimeCapMinutes: number;
   /**
+   * D-02 (ADR-0023): Jahresarbeitszeitkonto. Standardmaessig deaktiviert;
+   * Aktivierung ist TV-/BV-Materie (Layering neutral).
+   */
+  annualAccountEnabled: boolean;
+  /** Startmonat des Ausgleichszeitraums (1-12; 1 = Kalenderjahr). */
+  annualBalancingStartMonth: number;
+  /**
+   * Uebertragsgrenze am Periodenende in Minuten: -1 = unbegrenzter Uebertrag
+   * (kein Kappungslauf-Eingriff), 0 = kein Uebertrag, >0 = Grenze. Kappung
+   * erzeugt einen protokollierten Buchungssatz (kein stiller Verlust).
+   */
+  annualCarryoverCapMinutes: number;
+  /** Ampelschwelle Gelb (Betrag in Minuten; 0 = aus), nur Self-Service. */
+  annualAmberThresholdMinutes: number;
+  /** Ampelschwelle Rot (Betrag in Minuten; 0 = aus), nur Self-Service. */
+  annualRedThresholdMinutes: number;
+  /**
    * K-02 (ADR-0018/ADR-0020): Zuordnung einer Grenzschicht zum
    * Abrechnungsmonat - 'shift_start' (ganze Schicht in den Monat des lokalen
    * Schichtbeginns; explizit beschlossener Standard, ADR-0018) oder

@@ -293,7 +293,7 @@ export const ruleSets = pgTable(
     employeeGroupId: uuid('employee_group_id'),
     validFrom: date('valid_from').notNull(),
     validTo: date('valid_to'),
-    params: jsonb('params').notNull().$type<Record<string, number | string>>(),
+    params: jsonb('params').notNull().$type<Record<string, number | string | boolean>>(),
     active: boolean('active').notNull().default(true),
     /** ADR-0022: Deaktivierungszeitpunkt - Basis der Regelstand-Kappung. */
     deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
@@ -791,7 +791,7 @@ export const exportJobs = pgTable(
 
 export type ExportJobRow = typeof exportJobs.$inferSelect;
 
-export const accountKind = pgEnum('account_kind', ['overtime', 'flextime', 'vacation']);
+export const accountKind = pgEnum('account_kind', ['overtime', 'flextime', 'vacation', 'annual_working_time']);
 
 /**
  * Buchungen der Arbeitszeitkonten (C2). Append-only/lohnrelevant: eine Korrektur

@@ -4,11 +4,18 @@
  * sind Belastungen (z. B. genommener Urlaub, ausgezahlte Ueberstunden). Der
  * Saldo ergibt sich als Summe der Buchungen.
  *
- * Einheit je Kontoart: `overtime`/`flextime` in MINUTEN, `vacation` in TAGEN.
+ * Einheit je Kontoart: `overtime`/`flextime`/`annual_working_time` in
+ * MINUTEN, `vacation` in TAGEN. `annual_working_time` ist das
+ * Jahresarbeitszeitkonto (D-02, ADR-0023).
  */
-export type AccountKind = 'overtime' | 'flextime' | 'vacation';
+export type AccountKind = 'overtime' | 'flextime' | 'vacation' | 'annual_working_time';
 
-export const ACCOUNT_KINDS: readonly AccountKind[] = ['overtime', 'flextime', 'vacation'];
+export const ACCOUNT_KINDS: readonly AccountKind[] = [
+  'overtime',
+  'flextime',
+  'vacation',
+  'annual_working_time',
+];
 
 export interface AccountTransaction {
   account: AccountKind;
