@@ -286,7 +286,7 @@ im passenden Schnitt bearbeitet.
     Deployment-Konfiguration, kein Code; vor Produktivgang je Kunde
     verifizieren. Dokumentiert in `docs/api/SCIM.md`.
 
-**BEHOBEN (2026-12-24): Tenant-Kontextverlust im OIDC-Modus**: Der
+42. **BEHOBEN (2026-12-24): Tenant-Kontextverlust im OIDC-Modus**: Der
     Verdacht aus dem J-03-Bau wurde bestätigt und behoben.
     `TenantContextService.enterWith` NACH einem `await` im Guard erreicht
     den Route-Handler nicht zuverlässig: AsyncLocalStorage bindet an den
