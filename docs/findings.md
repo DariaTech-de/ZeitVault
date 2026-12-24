@@ -276,3 +276,30 @@ im passenden Schnitt bearbeitet.
     Feiertagsquelle am Arbeitszeitmodell hängt. Im Nachweis ist das
     transparent (neutrale Datengrundlage, keine Kug-Berechnung);
     für den Antrag korrigiert der Anwender bzw. ein Folgeausbau.
+
+41. **SCIM-`userName` und OIDC-Subject müssen übereinstimmen (IdM-Konfiguration)**:
+    `/me` löst den angemeldeten Nutzer über `employees.external_id` auf;
+    SCIM (J-03) schreibt dorthin den `userName` des IdM (i. d. R. den UPN).
+    Der Keycloak-Verbund (Federation mit Entra ID / AD) muss daher im
+    OIDC-Token dasselbe Subject liefern (Subject-Mapping auf den UPN oder
+    angepasster `TENANT_CLAIM`-/Claim-Mapper). Das ist eine
+    Deployment-Konfiguration, kein Code; vor Produktivgang je Kunde
+    verifizieren. Dokumentiert in `docs/api/SCIM.md`.
+
+42. **`enterWith` nach `await` im OIDC-`TenantGuard` prüfen (potenzieller
+    Kontextverlust in Produktion)**: Beim J-03-Bau zeigte sich empirisch,
+    dass `TenantContextService.enterWith` NACH einem `await` im Guard den
+    Route-Handler nicht erreicht (AsyncLocalStorage bindet an den
+    Async-Frame des Guards); der SCIM-Pfad nutzt deshalb Guard→Request→
+    synchroner Interceptor (`scim-context.interceptor.ts`). Der produktive
+    OIDC-Zweig des `TenantGuard` ruft `enterWith` ebenfalls erst nach
+    `await tokenVerifier.verify(...)` auf — dasselbe Muster. Der dev-Modus
+    (synchrones `enterWith`) maskiert das; alle Tests laufen im dev-Modus.
+    Vor Produktivgang den OIDC-Modus gegen ein echtes Keycloak end-to-end
+    testen und bei Kontextverlust auf das Interceptor-Muster umstellen
+    (betrifft JEDEN Endpunkt, Priorität hoch).
+
+43. **SCIM-Tokens ohne automatisches Ablaufdatum**: Rotation ist
+    organisatorisch festzulegen (Empfehlung in `docs/api/SCIM.md`:
+    jährlich sowie bei Personalwechsel im IdM-Betrieb). Ein optionales
+    `expires_at` wäre ein kleiner Folgeausbau.
